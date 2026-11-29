@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 1.1.4 - 2026-11-29
+
+### Features
+
+- Require internetdata 2.21.0: an answer without company or abuse is read ([`0ac0045`](https://github.com/internetdata/sdk-ruby-rails/commit/0ac00456d36c69432ed5db25f4eb69abb1850910))
+
+### Fixes
+
+- README: what a lookup without a key answers ([`a1f99b6`](https://github.com/internetdata/sdk-ruby-rails/commit/a1f99b60c405d065576fbc9b0c9ec32511e6ac74))
+
 ## 1.1.3 - 2026-11-28
 
 ### Fixes
