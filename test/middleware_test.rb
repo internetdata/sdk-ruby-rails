@@ -24,6 +24,8 @@ class MiddlewareTest < Minitest::Test
       'company' => lookup&.result&.company,
       'abuse' => lookup&.result&.abuse,
       'error' => lookup&.error&.class&.name,
+      'error_kind' => lookup&.error&.kind,
+      'answered' => !lookup&.result.nil?,
       'attached' => !lookup.nil?
     )
     [200, { 'content-type' => 'application/json' }, [body]]
@@ -131,6 +133,46 @@ class MiddlewareTest < Minitest::Test
 
     assert_equal 200, status
     assert_match(/InternetData/, body['error'])
+  end
+
+  # A capped lookup is a failed one, end to end: the visitor is let through with no
+  # answer on the request, or refused under fail_closed, and one error naming
+  # quota_exceeded is logged however many requests fail open. Without it a key past
+  # its allowance would run on, answering with the basics.
+  def test_a_capped_lookup_fails_open_with_no_answer_and_logs_once
+    c = MIDDLEWARE.fetch('capped')
+    client, calls = serving(c['body'])
+    errors = []
+    stack = InternetData::Rails::Middleware.new(
+      APP, client: client, ip_selector: ->(_r) { c['body']['ip'] },
+           block_condition: { 'location' => { 'country' => 'AT' } },
+           on_error: ->(m) { errors << m }, on_warn: ->(m) { flunk("warned: #{m}") }
+    )
+    requests = Array.new(4) { Rack::MockRequest.new(stack).get('/', 'REMOTE_ADDR' => '127.0.0.1') }
+
+    assert_equal [200] * 4, requests.map(&:status), 'it fails open'
+    requests.each do |response|
+      body = JSON.parse(response.body)
+      assert_equal false, body['answered'], 'with no answer on the request'
+      assert_equal 'InternetData::Error', body['error']
+      assert_equal 'quota_exceeded', body['error_kind']
+    end
+    assert_equal 4, calls.length
+    assert_equal 1, errors.length, 'one line however many requests fail open'
+    assert_match(/#{c['expect']['log']['names']}/, errors.first)
+  end
+
+  def test_a_capped_lookup_is_refused_under_fail_closed
+    capped = MIDDLEWARE.fetch('capped')['body']
+    client, calls = serving(capped)
+    errors = []
+    status, body = call(client: client, ip_selector: ->(_r) { capped['ip'] }, fail_closed: true,
+                        block_condition: { 'location' => { 'country' => 'AT' } }, on_error: ->(m) { errors << m })
+
+    assert_equal 1, calls.length, 'the lookup was made, and capped'
+    assert_equal 1, errors.length
+    assert_equal 403, status
+    assert_equal({ 'error' => 'access denied' }, body)
   end
 
   # Rails' RemoteIp leaves the trusted answer on the env, and Rack::Request#ip
