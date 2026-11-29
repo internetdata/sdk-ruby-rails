@@ -17,7 +17,7 @@ bundle add internetdata-rails
 
 Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package brings on Debian and Alpine. The Dockerfile Rails generates already installs it.
 
-A lookup needs no key to try: without one it answers the basics, the country and the network behind the address, and Tor, relay and anycast space. The company and the abuse contact are not in the basics. Every lookup your app makes comes from your server's one address, though, and without a key that address has a daily allowance of lookups, so a busy site will see them refused once it is used up. A free key answers every field on its organization's first lookups each UTC day, then the basics, and a paid plan answers every field, VPN, the proxy flags, hosting, CDN, the company and the city among them; create a key in the [console](https://app.internetdata.io).
+A lookup needs no key to try: without one it answers the basics, the country and the network behind the address, and Tor, relay and anycast space. The company and the abuse contact are not in the basics. Every lookup your app makes comes from your server's one address, though, and without a key that address has a daily allowance of lookups, so a busy site will see them refused once it is used up. A free key answers every field on its organization's first lookups each UTC day, then its lookups fail with `quota_exceeded` ([below](#when-a-lookup-fails)), and a paid plan answers every field, VPN, the proxy flags, hosting, CDN, the company and the city among them; create a key in the [console](https://app.internetdata.io).
 
 ```ruby
 # config/application.rb
@@ -92,7 +92,7 @@ use InternetData::Rails::Middleware, api_key: ENV["INTERNETDATA_API_KEY"],
                                      block_condition: { is_hosting: true }, allow_bots: true
 ```
 
-The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer with every field carries one, a paid plan's or a free key's full answers: without a key, or once a free key's full answers for the day are used, no answer carries `user_agent`, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
+The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer with every field carries one, a paid plan's or a free key's full answers: without a key no answer carries `user_agent`, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
 
 ```ruby
 block_condition: { user_agent: { verdict: "spoofed" } }
@@ -128,6 +128,15 @@ If the address resolves to a private one, the middleware says so once. That is e
 
 The request is let through, and the reason is on `lookup.error`. Our outage should not become yours, so a network failure, a rate limit or a rejected key all fail open. Pass `fail_closed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
+**A key past its organization's allowance is a failed lookup too.** Once a free key's full answers for the UTC day, or a paid key's quota and overage cap, are used up, the API answers with the basics and `cap_reached: true`, and `internetdata` 3.0 raises that as `quota_exceeded` instead of handing it on. The middleware lets the request through with no answer on it, so a condition built on the fields the basics lack never runs on a bare answer, or refuses it under `fail_closed`. It logs one error naming `quota_exceeded`, at most once a minute per middleware: to `Rails.logger` in Rails, to stderr elsewhere, or to the `on_error:` callable you pass. The basics are on the error when you want them:
+
+```ruby
+lookup = InternetData::Rails.lookup(request)
+if lookup&.error&.kind == :quota_exceeded
+  basics = lookup.error.result  # the answer, with cap_reached true
+end
+```
+
 ## Cost and latency
 
 Answers are cached for an hour, so a returning visitor costs nothing, and private addresses never leave the process. A cache miss is one request to our API, bounded at 2.5 seconds by default and not retried: on a request path, failing open quickly beats holding a visitor while we try again.
@@ -142,7 +151,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The basics, which a lookup without a key and one past a free key's full answers for the day carry, leave out `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags, `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, the detail behind them, `company` and `abuse`, the network's type, and the paid members inside `location`, such as `location["city"]`. A member your plan does not include is `nil`, which means "not in your plan" rather than "checked, and no", and Ruby makes that easy to lose, since `nil` and `false` are both falsy.
+The basics, which a lookup without a key carries, and the `result` of a `quota_exceeded`, leave out `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags, `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, the detail behind them, `company` and `abuse`, the network's type, and the paid members inside `location`, such as `location["city"]`. A member your plan does not include is `nil`, which means "not in your plan" rather than "checked, and no", and Ruby makes that easy to lose, since `nil` and `false` are both falsy.
 
 ```ruby
 lookup.result.vpn?            # true or false, never nil
