@@ -8,12 +8,23 @@ module InternetData
     # Placed right after Rails' own RemoteIp, so `request.ip` already means
     # what your `trusted_proxies` say it means, and before the router, so a
     # refusal costs no controller work.
+    #
+    # A lookup that raises `quota_exceeded` with its answer, because the organization's
+    # lookups with every field are used up, is logged to `Rails.logger` at error level,
+    # at most once a minute, unless `config.internetdata` names an `on_error`.
     class Railtie < ::Rails::Railtie
       config.internetdata = ActiveSupport::OrderedOptions.new
+
+      LOG_ERROR = lambda do |message|
+        logger = ::Rails.logger
+        logger ? logger.error("[internetdata] #{message}") : Kernel.warn("[internetdata] error: #{message}")
+      end
 
       initializer 'internetdata.middleware' do |app|
         options = app.config.internetdata.to_h
         next if options.delete(:enabled) == false
+
+        options[:on_error] ||= LOG_ERROR
 
         app.middleware.insert_after(
           ActionDispatch::RemoteIp, InternetData::Rails::Middleware, **options

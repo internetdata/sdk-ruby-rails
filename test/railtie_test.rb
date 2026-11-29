@@ -110,6 +110,35 @@ class RailtieTest < Minitest::Test
     InternetData::Rails::Railtie.config.internetdata = saved
   end
 
+  # Under Rails the error goes to Rails.logger at error level, with nothing in
+  # config.internetdata to say so: a capped lookup would otherwise be a line on
+  # stderr no log pipeline reads.
+  def test_a_capped_lookup_is_logged_to_the_rails_logger_at_error_level
+    saved = InternetData::Rails::Railtie.config.internetdata
+    saved_logger = ::Rails.logger
+    io = StringIO.new
+    ::Rails.logger = Logger.new(io)
+    stub_lookups('45.83.91.1' => { body: answer('45.83.91.1', 'cap_reached' => true) })
+    config = ::Rails::Railtie::Configuration.new
+    config.internetdata = { client: InternetData::Client.new(cache: false, retries: 0) }
+    stack = ActionDispatch::MiddlewareStack.new
+    stack.use ActionDispatch::RemoteIp
+    InternetData::Rails::Railtie.instance.initializers.find { |i| i.name == 'internetdata.middleware' }
+                                .run(Struct.new(:config, :middleware).new(config, stack))
+    app = stack.build(App.routes)
+
+    3.times do
+      assert_equal 'handler ran', Rack::MockRequest.new(app).get('/', 'REMOTE_ADDR' => '45.83.91.1').body
+    end
+
+    lines = io.string.lines.grep(/ERROR/)
+    assert_equal 1, lines.length, io.string
+    assert_match(/internetdata.*quota_exceeded/, lines.first)
+  ensure
+    ::Rails.logger = saved_logger
+    InternetData::Rails::Railtie.config.internetdata = saved
+  end
+
   def test_it_sits_right_after_rails_own_remote_ip
     stack = App.middleware.map(&:klass)
 
