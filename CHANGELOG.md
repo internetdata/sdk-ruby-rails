@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.0 - 2026-11-29
+
+### Breaking changes
+
+- Require internetdata 3.0.0: a capped lookup fails open with nothing attached ([`7bb1456`](https://github.com/internetdata/sdk-ruby-rails/commit/7bb1456849d3ba61bdb6e7630661fd843d97e228))
+
+### Features
+
+- Log a capped lookup to Rails.logger at error level ([`857cdd0`](https://github.com/internetdata/sdk-ruby-rails/commit/857cdd09fe99017988037ebc770af57719c260ba))
+
 ## 1.1.4 - 2026-11-29
 
 ### Features
