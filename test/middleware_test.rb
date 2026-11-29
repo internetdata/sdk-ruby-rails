@@ -21,6 +21,8 @@ class MiddlewareTest < Minitest::Test
       'ip' => lookup&.ip,
       'country' => lookup&.result&.location&.fetch('country', nil),
       'bogon' => lookup&.result&.bogon?,
+      'company' => lookup&.result&.company,
+      'abuse' => lookup&.result&.abuse,
       'error' => lookup&.error&.class&.name,
       'attached' => !lookup.nil?
     )
@@ -331,8 +333,8 @@ class MiddlewareTest < Minitest::Test
     assert_empty warnings
   end
 
-  # Unlimited's answer has no bot flag: the plan gap is reported, never read as false.
-  def test_a_condition_on_the_bot_flag_is_a_plan_gap_on_an_unlimited_answer
+  # The free answer has no bot flag: the plan gap is reported, never read as false.
+  def test_a_condition_on_the_bot_flag_is_a_plan_gap_on_a_free_answer
     stub_lookups(PUBLIC_IP => { body: answer(PUBLIC_IP) })
     warnings = []
     status, = call(client: InternetData::Client.new(cache: false, retries: 0), remote_addr: PUBLIC_IP,
@@ -341,6 +343,27 @@ class MiddlewareTest < Minitest::Test
     assert_equal 200, status
     assert_equal 1, warnings.length
     assert_match(/names is_bot, which your plan does not include/, warnings.first)
+  end
+
+  # The free answer carries neither company nor abuse: the lookup is attached all the same, each
+  # reads nil, and a condition inside one is reported by the object's name, never matching.
+  def test_a_free_answer_without_company_or_abuse_is_attached_and_a_condition_inside_one_is_a_plan_gap
+    conditions = { 'company' => { company: { name: 'M247' } }, 'abuse' => { abuse: { email: 'abuse@m247.ro' } } }
+
+    conditions.each do |member, condition|
+      client, = serving(answer(PUBLIC_IP))
+      warnings = []
+      status, body = call(client: client, remote_addr: PUBLIC_IP, block_condition: condition,
+                          on_warn: ->(m) { warnings << m })
+
+      assert_equal 200, status, member
+      assert_equal 'AT', body['country'], member
+      assert body.key?('company') && body['company'].nil?, member
+      assert body.key?('abuse') && body['abuse'].nil?, member
+      assert_equal 1, warnings.length, member
+      assert_match(/names #{member}, which your plan does not include/, warnings.first)
+      Typhoeus::Expectation.clear
+    end
   end
 
   def test_a_condition_that_constrains_nothing_is_refused_at_construction

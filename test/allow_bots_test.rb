@@ -126,7 +126,7 @@ class AllowBotsTest < Minitest::Test
     assert_equal 403, get(app).first
   end
 
-  # Keyless, or past a free key's trial, no answer carries a verdict.
+  # Keyless, or past a free key's full answers for the day, no answer carries a verdict.
   def test_an_answer_without_a_verdict_warns_once
     origin(nil)
     warnings = []
