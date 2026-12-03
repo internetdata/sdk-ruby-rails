@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.1 - 2026-12-03
+
+### Features
+
+- Require internetdata 3.1.0: reverse_ip, reverse_asn, reverse_ns, reverse_mx and a domain's company ([`ecd6d73`](https://github.com/internetdata/sdk-ruby-rails/commit/ecd6d736c0a959b79e93e30fb6c1f0c61ecc3fea))
+
 ## 2.0.0 - 2026-11-29
 
 ### Breaking changes
