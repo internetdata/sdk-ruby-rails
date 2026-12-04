@@ -17,7 +17,7 @@ bundle add internetdata-rails
 
 Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package brings on Debian and Alpine. The Dockerfile Rails generates already installs it.
 
-A lookup needs no key to try: without one it answers the basics, the country and the network behind the address, and Tor, relay and anycast space. The company and the abuse contact are not in the basics. Every lookup your app makes comes from your server's one address, though, and without a key that address has a daily allowance of lookups, so a busy site will see them refused once it is used up. A free key answers every field on its organization's first lookups each UTC day, then its lookups fail with `quota_exceeded` ([below](#when-a-lookup-fails)), and a paid plan answers every field, VPN, the proxy flags, hosting, CDN, the company and the city among them; create a key in the [console](https://app.internetdata.io).
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails with `quota_exceeded` until the quota resets ([below](#when-a-lookup-fails)). The Data plan answers every field, the company and its abuse contact, the VPN and proxy flags, the city and the services among them, at the volume you need ([pricing](https://internetdata.io/pricing)).
 
 ```ruby
 # config/application.rb
@@ -52,7 +52,7 @@ config.internetdata = {
 }
 ```
 
-A condition is written in the shape of an answer, keyed by the same names the API uses, and only the members you name are considered, so it can refuse on anything in the answer. The country works on every plan, and so do `is_tor`, `is_relay` and `is_anycast`; the rest need a paid plan or a free key's full answers:
+A condition is written in the shape of an answer, keyed by the same names the API uses, and only the members you name are considered, so it can refuse on anything in the answer. The country works on every plan, and so do `is_tor`, `is_relay` and `is_anycast`; the rest need a paid plan:
 
 ```ruby
 [{ is_tor: true }, { is_relay: true }, { is_anycast: true }] # on every plan
@@ -92,7 +92,7 @@ use InternetData::Rails::Middleware, api_key: ENV["INTERNETDATA_API_KEY"],
                                      block_condition: { is_hosting: true }, allow_bots: true
 ```
 
-The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer with every field carries one, a paid plan's or a free key's full answers: without a key no answer carries `user_agent`, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
+The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer with every field, on a paid plan, carries one: a free key's answer never carries `user_agent`, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
 
 ```ruby
 block_condition: { user_agent: { verdict: "spoofed" } }
@@ -128,12 +128,12 @@ If the address resolves to a private one, the middleware says so once. That is e
 
 The request is let through, and the reason is on `lookup.error`. Our outage should not become yours, so a network failure, a rate limit or a rejected key all fail open. Pass `fail_closed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-**A key past its organization's allowance is a failed lookup too.** Once a free key's full answers for the UTC day, or a paid key's quota and overage cap, are used up, the API answers with the basics and `cap_reached: true`, and `internetdata` 3.0 raises that as `quota_exceeded` instead of handing it on. The middleware lets the request through with no answer on it, so a condition built on the fields the basics lack never runs on a bare answer, or refuses it under `fail_closed`. It logs one error naming `quota_exceeded`, at most once a minute per middleware: to `Rails.logger` in Rails, to stderr elsewhere, or to the `on_error:` callable you pass. The basics are on the error when you want them:
+**A key past its organization's quota is a failed lookup too.** The API answers a spent quota with a `429`, which `internetdata` raises as `quota_exceeded`. The middleware lets the request through with no answer on it, so a condition built on the fields a free key lacks never runs on a bare answer, or refuses it under `fail_closed`. An answer that carries `cap_reached` true (none does today) is raised the same way, and logged as one error naming `quota_exceeded`, at most once a minute per middleware: to `Rails.logger` in Rails, to stderr elsewhere, or to the `on_error:` callable you pass. The answer is on the error when you want it:
 
 ```ruby
 lookup = InternetData::Rails.lookup(request)
 if lookup&.error&.kind == :quota_exceeded
-  basics = lookup.error.result  # the answer, with cap_reached true
+  answer = lookup.error.result  # nil on a 429; the answer that carried cap_reached otherwise
 end
 ```
 
@@ -151,7 +151,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The basics, which a lookup without a key carries, and the `result` of a `quota_exceeded`, leave out `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags, `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, the detail behind them, `company` and `abuse`, the network's type, and the paid members inside `location`, such as `location["city"]`. A member your plan does not include is `nil`, which means "not in your plan" rather than "checked, and no", and Ruby makes that easy to lose, since `nil` and `false` are both falsy.
+The free plan's answer leaves out `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags, `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, the detail behind them, `company` and `abuse`, the network's type, and the paid members inside `location`, such as `location["city"]`. A member your plan does not include is `nil`, which means "not in your plan" rather than "checked, and no", and Ruby makes that easy to lose, since `nil` and `false` are both falsy.
 
 ```ruby
 lookup.result.vpn?            # true or false, never nil
@@ -160,7 +160,7 @@ lookup.result.included?(:is_vpn)
 lookup.result.company         # nil when your plan does not include it, and so is abuse
 ```
 
-A `block_condition` naming a member your plan does not serve, `location.city` or `company.name` on the basics included, can never match, so the middleware warns once instead of failing silently. Pass `on_missing_field: :raise` to make it an error.
+A `block_condition` naming a member your plan does not serve, such as `location.city` or `company.name` on the free plan, can never match, so the middleware warns once instead of failing silently. Pass `on_missing_field: :raise` to make it an error.
 
 ## Other Libraries
 

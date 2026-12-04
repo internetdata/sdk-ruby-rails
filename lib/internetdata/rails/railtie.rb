@@ -9,9 +9,9 @@ module InternetData
     # what your `trusted_proxies` say it means, and before the router, so a
     # refusal costs no controller work.
     #
-    # A lookup that raises `quota_exceeded` with its answer, because the organization's
-    # lookups with every field are used up, is logged to `Rails.logger` at error level,
-    # at most once a minute, unless `config.internetdata` names an `on_error`.
+    # A lookup that raises `quota_exceeded` with its answer (none does today) is logged
+    # to `Rails.logger` at error level, at most once a minute, unless
+    # `config.internetdata` names an `on_error`.
     class Railtie < ::Rails::Railtie
       config.internetdata = ActiveSupport::OrderedOptions.new
 
