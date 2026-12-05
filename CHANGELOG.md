@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.2 - 2026-12-05
+
+### Features
+
+- Require internetdata 3.2.0: is_ispproxy and ispproxy ([`5787557`](https://github.com/internetdata/sdk-ruby-rails/commit/5787557fb75568177ef551ec6201631c7f629143))
+
+### Fixes
+
+- Docs: a free key answers the basics on its quota ([`c1f12d9`](https://github.com/internetdata/sdk-ruby-rails/commit/c1f12d9965bc3ce5afe278d2a10a43c82464d30f))
+
 ## 2.0.1 - 2026-12-03
 
 ### Features
