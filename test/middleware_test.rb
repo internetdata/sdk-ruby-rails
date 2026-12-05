@@ -345,6 +345,20 @@ class MiddlewareTest < Minitest::Test
     assert_equal 1, calls.length
   end
 
+  # A repeated header is one list (RFC 9110 section 5.3). A Rack app is handed what its server made of the
+  # lines, and Puma, WEBrick and the rest join them with ", ", so two X-Forwarded-For lines arrive as one
+  # string: the hop one trusted proxy in is the rightmost, the address the proxy saw, never the first
+  # line's, which the visitor wrote.
+  def test_two_x_forwarded_for_lines_are_one_list_and_the_rightmost_hop_is_looked_up
+    client, calls = serving(answer('8.8.4.4'))
+    lines = ['6.6.6.6', '8.8.4.4']
+    _, body = call(client: client, ip_selector: InternetData::Rails.xff_ip_selector(1),
+                   headers: { 'X-Forwarded-For' => lines.join(', ') })
+
+    assert_equal '8.8.4.4', body['ip']
+    assert_equal ["#{BASE_URL}/8.8.4.4"], calls
+  end
+
   def test_a_private_client_address_is_answered_locally_and_never_blocks
     client, calls = serving(answer(PUBLIC_IP))
     status, body = call(client: client, block_condition: { 'location' => { 'country' => 'AT' } },
