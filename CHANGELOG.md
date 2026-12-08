@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.4 - 2026-12-08
+
+### Fixes
+
+- Require internetdata 3.3.1: allow_bots sends the User-Agent of 36 more named crawlers ([`e524742`](https://github.com/internetdata/sdk-ruby-rails/commit/e5247425b7a47d77e1b8076114a7cab655628743))
+
 ## 2.0.3 - 2026-12-07
 
 ### Features
