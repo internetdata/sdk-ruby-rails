@@ -12,6 +12,9 @@ module InternetData
     # A lookup that raises `quota_exceeded` with its answer (none does today) is logged
     # to `Rails.logger` at error level, at most once a minute, unless
     # `config.internetdata` names an `on_error`.
+    #
+    # Every key but `enabled` goes to the middleware as an option, so one it does
+    # not read, a misspelling, is warned of when the app boots.
     class Railtie < ::Rails::Railtie
       config.internetdata = ActiveSupport::OrderedOptions.new
 

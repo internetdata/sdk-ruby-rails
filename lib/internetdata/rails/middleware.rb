@@ -18,8 +18,15 @@ module InternetData
     #
     # `allow_bots: true` sends the request's own `User-Agent` with its lookup and
     # never refuses a request whose crawler the answer calls `verified`.
+    #
+    # An option no one reads, `block_conditon` for `block_condition`, builds all the
+    # same and is warned of once, naming the nearest option; a stray key never raises.
     class Middleware
       ENV_KEY = 'internetdata'
+
+      # The options this adapter reads beside the core's: `on_blocked` here, and `enabled`, which
+      # `config.internetdata` takes to leave the middleware out. Known to the core, so none is a stray.
+      OWN_OPTIONS = %i[on_blocked enabled].freeze
 
       def initialize(app, **options)
         @app = app
@@ -29,7 +36,7 @@ module InternetData
         @check_passed_through = @check_forgery
         @on_warn = options[:on_warn]
         @core = InternetData::Middleware::Core.new(
-          Rails.default_ip_selector, Rails::SELECTORS.user_agent, **options
+          Rails.default_ip_selector, Rails::SELECTORS.user_agent, known_options: OWN_OPTIONS, **options
         )
       end
 

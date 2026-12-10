@@ -73,6 +73,8 @@ Replace the refusal with `on_blocked`, which returns a Rack triplet:
 on_blocked: ->(request, lookup) { [303, { "location" => "/unavailable" }, []] }
 ```
 
+An option the middleware does not read does nothing, and a misspelled `block_condition` would block nobody, so building the middleware warns of it, once for each key, naming the option it is nearest to (`unknown option :block_conditon, which does nothing. Did you mean :block_condition?`). It never stops the app booting. Option names are symbols: a key written as a string is warned of too.
+
 ## Let verified crawlers through
 
 With `allow_bots: true`, the request's own `User-Agent` goes with its lookup when it names a crawler, and a request whose answer says its crawler is `verified`, the agent's operator vouching for the address, is never refused, whatever your `block_condition` matches. The answer is still on the request. It is off by default. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true.
