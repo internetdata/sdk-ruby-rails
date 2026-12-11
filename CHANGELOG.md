@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.6 - 2026-12-11
+
+### Features
+
+- Require internetdata 3.5.0: ip_ranges.domains and a range's domain, and allow_bots sends the User-Agent of 9 more named crawlers ([`a0392f1`](https://github.com/internetdata/sdk-ruby-rails/commit/a0392f1efcfc02971d84bd8ceb0dd015a2e1a4cd))
+
 ## 2.0.5 - 2026-12-10
 
 ### Features
