@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.7 - 2026-12-15
+
+### Fixes
+
+- Require internetdata 3.5.1: an empty error message falls back to the API's rc ([`575f58a`](https://github.com/internetdata/sdk-ruby-rails/commit/575f58a0743549e9ff4661690b9372f4fb552f95))
+- README: a paid plan, at the volume you need, with no plan named ([`01b5675`](https://github.com/internetdata/sdk-ruby-rails/commit/01b56758f6a991545db09019cc59fa881d782ad6))
+- README: a header selector believes that header on every connection ([`26cfaea`](https://github.com/internetdata/sdk-ruby-rails/commit/26cfaeaf73a2845a9e23bb6ad51d66964e04ee7d))
+
 ## 2.0.6 - 2026-12-11
 
 ### Features
