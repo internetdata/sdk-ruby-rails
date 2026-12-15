@@ -17,7 +17,7 @@ bundle add internetdata-rails
 
 Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package brings on Debian and Alpine. The Dockerfile Rails generates already installs it.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails with `quota_exceeded` until the quota resets ([below](#when-a-lookup-fails)). The Data plan answers every field, the company and its abuse contact, the VPN and proxy flags, the city and the services among them, at the volume you need ([pricing](https://internetdata.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails with `quota_exceeded` until the quota resets ([below](#when-a-lookup-fails)). A paid plan answers more, the company and its abuse contact, the VPN and proxy flags, the city and the services among them, at the volume you need ([pricing](https://internetdata.io/pricing)).
 
 ```ruby
 # config/application.rb
@@ -52,7 +52,7 @@ config.internetdata = {
 }
 ```
 
-A condition is written in the shape of an answer, keyed by the same names the API uses, and only the members you name are considered, so it can refuse on anything in the answer. The country works on every plan, and so do `is_tor`, `is_relay` and `is_anycast`; the rest need a paid plan:
+A condition is written in the shape of an answer, keyed by the same names the API uses, and only the members you name are considered, so it can refuse on anything in the answer. The country works on every plan, and so do `is_tor`, `is_relay` and `is_anycast`; the rest need a paid plan that includes them:
 
 ```ruby
 [{ is_tor: true }, { is_relay: true }, { is_anycast: true }] # on every plan
@@ -94,7 +94,7 @@ use InternetData::Rails::Middleware, api_key: ENV["INTERNETDATA_API_KEY"],
                                      block_condition: { is_hosting: true }, allow_bots: true
 ```
 
-The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer with every field, on a paid plan, carries one: a free key's answer never carries `user_agent`, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
+The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer from a paid plan that includes it carries one: a key on any other plan, a free key included, is never answered one, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
 
 ```ruby
 block_condition: { user_agent: { verdict: "spoofed" } }
