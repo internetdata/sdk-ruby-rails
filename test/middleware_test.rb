@@ -401,6 +401,46 @@ class MiddlewareTest < Minitest::Test
     assert_match(/names is_bot, which your plan does not include/, warnings.first)
   end
 
+  # A condition on is_place, or on place's category, reaches the core from a public peer and refuses an
+  # address in a place, with its point or with none, and lets one in no place through, with no warning
+  # where the answers carry the members, as a paid plan's do.
+  def test_a_condition_on_is_place_and_place_category_refuses_a_place_from_a_public_peer
+    place = { 'category' => 'airport', 'name' => 'Zayed International Airport', 'iata' => 'AUH', 'country' => 'AE',
+              'latitude' => 24.44097, 'longitude' => 54.64924 }
+    calls = stub_lookups(
+      '37.218.227.5' => { body: answer('37.218.227.5', 'is_place' => true, 'place' => place) },
+      '103.120.113.104' => { body: answer('103.120.113.104', 'is_place' => true,
+                                                              'place' => place.merge('latitude' => nil, 'longitude' => nil)) },
+      PUBLIC_IP => { body: answer(PUBLIC_IP, 'is_place' => false, 'place' => {}) },
+    )
+    client = InternetData::Client.new(cache: false, retries: 0)
+
+    [{ is_place: true }, { place: { category: 'airport' } }].each do |condition|
+      warnings = []
+      statuses = ['37.218.227.5', '103.120.113.104', PUBLIC_IP].map do |peer|
+        call(client: client, remote_addr: peer, block_condition: condition, on_warn: ->(m) { warnings << m }).first
+      end
+
+      assert_equal [403, 403, 200], statuses, condition.inspect
+      assert_empty warnings, condition.inspect
+    end
+    assert_equal 6, calls.length
+  end
+
+  # The free answer has neither is_place nor place: the plan gap is reported, never read as false.
+  def test_a_condition_on_is_place_is_a_plan_gap_on_a_free_answer
+    stub_lookups(PUBLIC_IP => { body: answer(PUBLIC_IP) })
+    [{ is_place: true }, { place: { category: 'airport' } }].each do |condition|
+      warnings = []
+      status, = call(client: InternetData::Client.new(cache: false, retries: 0), remote_addr: PUBLIC_IP,
+                     block_condition: condition, on_warn: ->(m) { warnings << m })
+
+      assert_equal 200, status, condition.inspect
+      assert_equal 1, warnings.length, condition.inspect
+      assert_match(/which your plan does not include/, warnings.first)
+    end
+  end
+
   # The free answer carries neither company nor abuse: the lookup is attached all the same, each
   # reads nil, and a condition inside one is reported by the object's name, never matching.
   def test_a_free_answer_without_company_or_abuse_is_attached_and_a_condition_inside_one_is_a_plan_gap
