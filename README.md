@@ -59,6 +59,7 @@ A condition is written in the shape of an answer, keyed by the same names the AP
 { asn: { type: "hosting" } }                                 # the network's type
 [{ is_carrier: true }, { is_satellite: true }]               # carrier and satellite space
 { is_bot: true }                                             # crawlers, monitors and scanners
+{ place: { category: "airport" } }                           # an address in a known place
 [{ is_hosting: true }, { is_cdn: true }]                     # traffic from servers, not people
 [{ is_vpn: true }, { is_tor: true }, { is_resproxy: true }]  # anonymity: a list is OR
 { is_vpn: true, vpn: { provider: "nordvpn" } }               # one provider
@@ -155,7 +156,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The free plan's answer leaves out `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags, `is_bot`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, the detail behind them, `company` and `abuse`, the network's type, and the paid members inside `location`, such as `location["city"]`. A member your plan does not include is `nil`, which means "not in your plan" rather than "checked, and no", and Ruby makes that easy to lose, since `nil` and `false` are both falsy.
+The free plan's answer leaves out `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags, `is_bot`, `is_place`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, the detail behind them (`place` among it), `company` and `abuse`, the network's type, and the paid members inside `location`, such as `location["city"]`. A member your plan does not include is `nil`, which means "not in your plan" rather than "checked, and no", and Ruby makes that easy to lose, since `nil` and `false` are both falsy.
 
 ```ruby
 lookup.result.vpn?            # true or false, never nil
