@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.8 - 2026-12-16
+
+### Features
+
+- Require internetdata 3.6.0: IP Place's is_place and place, and the capped message ([`acc6e4f`](https://github.com/internetdata/sdk-ruby-rails/commit/acc6e4f21acd46975f99a7a497b42497f0ff065b))
+
 ## 2.0.7 - 2026-12-15
 
 ### Fixes
