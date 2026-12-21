@@ -1,9 +1,9 @@
-# [<img src="https://s3.internetdata.io/internetdata-public/brand/mark.svg" alt="InternetData" height="28"/>](https://internetdata.io/) InternetData Rails Middleware
+# [<img src="https://s3.internetdata.io/internetdata-public/brand/mark.svg" alt="InternetData" height="28"/>](https://internetdata.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) InternetData Rails Middleware
 
 [![Gem](https://img.shields.io/gem/v/internetdata-rails.svg)](https://rubygems.org/gems/internetdata-rails)
 [![license](https://img.shields.io/github/license/internetdata/sdk-ruby-rails.svg)](LICENSE)
 
-The official [Rails](https://rubyonrails.org) middleware for the [InternetData](https://internetdata.io) API.
+The official [Rails](https://rubyonrails.org) middleware for the [InternetData](https://internetdata.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) API.
 
 It looks up the visitor behind each request, where they are, which network they come from and whether it's a VPN, a proxy, Tor or a hosting server, and hands the answer to your controllers. Blocking is opt-in.
 
@@ -17,7 +17,7 @@ bundle add internetdata-rails
 
 Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package brings on Debian and Alpine. The Dockerfile Rails generates already installs it.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails with `quota_exceeded` until the quota resets ([below](#when-a-lookup-fails)). A paid plan answers more, the company and its abuse contact, the VPN and proxy flags, the city and the services among them, at the volume you need ([pricing](https://internetdata.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails with `quota_exceeded` until the quota resets ([below](#when-a-lookup-fails)). A paid plan answers more, the company and its abuse contact, the VPN and proxy flags, the city and the services among them, at the volume you need ([pricing](https://internetdata.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails)).
 
 ```ruby
 # config/application.rb
@@ -152,7 +152,7 @@ Files in `public/`, compiled assets included, never reach the middleware: `Actio
 skip: ->(request) { request.path == "/up" || request.path.start_with?("/webhooks") }
 ```
 
-Beyond a few million distinct visitors a day, stop calling the API per request: look addresses up locally in [our databases](https://internetdata.io/databases) instead.
+Beyond a few million distinct visitors a day, stop calling the API per request: look addresses up locally in [our databases](https://internetdata.io/databases?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails) instead.
 
 ## Absent is not false
 
@@ -175,7 +175,7 @@ There are official InternetData client libraries available for many languages in
 
 Geolocation, anonymity, ownership, network, service and domain data for any IP address, AS or domain, by API or as databases you download.
 
-[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.internetdata.io/internetdata-public/brand/logo-dark.svg"><img src="https://s3.internetdata.io/internetdata-public/brand/logo.svg" alt="InternetData" height="40"/></picture>](https://internetdata.io/)
+[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.internetdata.io/internetdata-public/brand/logo-dark.svg"><img src="https://s3.internetdata.io/internetdata-public/brand/logo.svg" alt="InternetData" height="40"/></picture>](https://internetdata.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-ruby-rails)
 
 ## License
 
