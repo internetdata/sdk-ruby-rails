@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.9 - 2026-12-21
+
+### Fixes
+
+- Require internetdata 3.6.1: a NaN bound is refused when built, and allow_bots sends the User-Agent of 25 more named crawlers ([`3452f13`](https://github.com/internetdata/sdk-ruby-rails/commit/3452f13d9b8ce6acfbbd142150d638e0cc37dafc))
+
 ## 2.0.8 - 2026-12-16
 
 ### Features
