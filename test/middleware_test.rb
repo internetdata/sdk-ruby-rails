@@ -138,7 +138,7 @@ class MiddlewareTest < Minitest::Test
   # A capped lookup is a failed one, end to end: the visitor is let through with no
   # answer on the request, or refused under fail_closed, and one error naming
   # quota_exceeded is logged however many requests fail open. Without it a key past
-  # its allowance would run on, answering with the basics.
+  # its quota would run on, answering with the basics.
   def test_a_capped_lookup_fails_open_with_no_answer_and_logs_once
     c = MIDDLEWARE.fetch('capped')
     client, calls = serving(c['body'])
