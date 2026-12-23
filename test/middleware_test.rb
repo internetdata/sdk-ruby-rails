@@ -273,6 +273,62 @@ class MiddlewareTest < Minitest::Test
     assert_equal remote_ip_refuses_a_disagreeing_forwarded? ? 2 : 4, calls.length
   end
 
+  # The warnings above name the peer and which header arrived, never the header's own text.
+  def test_the_forwarding_warnings_print_none_of_what_a_visitor_writes
+    client, = serving(answer(PUBLIC_IP))
+    forged = "\e[2J forged log text"
+    warnings = []
+    options = { client: client, on_warn: ->(m) { warnings << m } }
+    request_through(remote_ip_stack(**options), remote_addr: '45.83.91.9', headers: { 'X-Forwarded-For' => forged })
+    request_through(InternetData::Rails::Middleware.new(APP, **options), remote_addr: '10.0.0.5',
+                                                                          headers: { 'Forwarded' => forged,
+                                                                                     'X-Forwarded-For' => forged })
+
+    assert_equal 2, warnings.count { |m| m.include?('carrying') || m.include?('through') }
+    warnings.each { |m| refute_match(/forged|[[:cntrl:]]/, m) }
+  end
+
+  # A header a visitor writes can name a different private address on every request, so through one
+  # running middleware the warning is said once however many arrive, and it names no zone's text.
+  def test_corpus_a_non_public_client_address_is_warned_of_once_through_the_stack
+    c = MIDDLEWARE.fetch('bogonWarning')
+    client, calls = serving(answer(PUBLIC_IP))
+    warnings = []
+    stack = InternetData::Rails::Middleware.new(
+      APP, client: client, block_condition: { 'is_hosting' => true }, on_warn: ->(m) { warnings << m },
+           ip_selector: InternetData::Rails.header_ip_selector('CF-Connecting-IP')
+    )
+
+    c['ips'].each do |ip|
+      assert request_through(stack, remote_addr: '127.0.0.1', headers: { 'CF-Connecting-IP' => ip })['bogon'], ip
+    end
+
+    assert_equal c['warnings'], warnings.length, c['why']
+    assert_includes warnings.first, "resolved the client address as #{c['ips'].first},"
+    assert_empty calls
+
+    request_through(stack, remote_addr: '127.0.0.1', headers: { 'CF-Connecting-IP' => PUBLIC_IP })
+
+    assert_equal c['warnings'] + 1, warnings.length, 'a warning of another kind still comes out'
+    assert_match(/names is_hosting/, warnings.last)
+  end
+
+  def test_corpus_the_warning_through_the_stack_names_a_zoned_address_without_its_zone
+    zoned = MIDDLEWARE.fetch('bogonWarning').fetch('zoned')
+    client, = serving(answer(PUBLIC_IP))
+    warnings = []
+    stack = InternetData::Rails::Middleware.new(
+      APP, client: client, on_warn: ->(m) { warnings << m },
+           ip_selector: InternetData::Rails.header_ip_selector('CF-Connecting-IP')
+    )
+
+    request_through(stack, remote_addr: '127.0.0.1', headers: { 'CF-Connecting-IP' => zoned['ip'] })
+
+    assert_equal 1, warnings.length
+    assert_includes warnings.first, "resolved the client address as #{zoned['names']},"
+    refute_match(/forged|%|[[:cntrl:]]/, warnings.first)
+  end
+
   def remote_ip_refuses_a_disagreeing_forwarded?
     require 'action_dispatch'
     ActionPack.gem_version >= Gem::Version.new('8.1.4.1')
