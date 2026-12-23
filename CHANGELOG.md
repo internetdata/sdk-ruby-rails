@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.10 - 2026-12-23
+
+### Fixes
+
+- Require internetdata 3.6.2: the middleware warns once of a non-public client address, whatever the address ([`70f6ddd`](https://github.com/internetdata/sdk-ruby-rails/commit/70f6ddd088e5626948923ad184789ec9ab1d7b74))
+- README: a spent quota, with no key the address's own ([`1b2b873`](https://github.com/internetdata/sdk-ruby-rails/commit/1b2b873a812959457f7260c1f8b91ccc7a0d5b08))
+
 ## 2.0.9 - 2026-12-21
 
 ### Fixes
