@@ -30,7 +30,13 @@ module InternetData
 
       def initialize(app, **options)
         @app = app
-        @on_blocked = options.delete(:on_blocked) || method(:refuse)
+        @on_blocked = options.delete(:on_blocked)
+        # Refused here: a non-callable one raised NoMethodError on every refusal.
+        unless @on_blocked.nil? || @on_blocked.respond_to?(:call)
+          raise ArgumentError, "internetdata: on_blocked must respond to call, not #{@on_blocked.inspect}"
+        end
+
+        @on_blocked ||= method(:refuse)
         # Only the default selector reads Rails' remote_ip, or Rack's ip.
         @check_forgery = !options.key?(:ip_selector)
         @check_passed_through = @check_forgery
