@@ -39,9 +39,9 @@ class MiddlewareTest < Minitest::Test
     Typhoeus::Expectation.clear
   end
 
-  def serving(body, status: 200)
+  def serving(body, status: 200, headers: {})
     ip = body['ip'] || PUBLIC_IP
-    calls = stub_lookups(ip => { status: status, body: body })
+    calls = stub_lookups(ip => { status: status, body: body, headers: headers })
     [InternetData::Client.new(cache: false, retries: 0), calls]
   end
 
@@ -525,16 +525,158 @@ class MiddlewareTest < Minitest::Test
     assert_match(/constrains nothing/, error.message)
   end
 
+  def test_an_on_blocked_that_cannot_be_called_is_refused_where_the_middleware_is_built
+    client, calls = serving(answer(PUBLIC_IP, 'is_vpn' => true))
+    [5, true, 'x', Object.new].each do |value|
+      %i[on_blocked skip ip_selector].each do |option|
+        assert_raises(ArgumentError, "#{option} #{value.inspect}") do
+          InternetData::Rails::Middleware.new(APP, client: client, option => value)
+        end
+      end
+    end
+    assert_empty calls
+    status, = call(client: client, ip_selector: nil, skip: nil, on_blocked: nil, remote_addr: PUBLIC_IP,
+                   block_condition: { is_vpn: true })
+    assert_equal 403, status, 'nil is unset'
+    status, = call(client: client, ip_selector: false, skip: false, on_blocked: false, remote_addr: PUBLIC_IP,
+                   block_condition: { is_vpn: true })
+    assert_equal 403, status, 'false is unset too'
+  end
+
+  # `ip_selector: nil` is the default selector, so it is warned of as one.
+  def test_a_nil_ip_selector_keeps_the_warning_of_a_forgeable_default
+    client, = serving(answer(PUBLIC_IP))
+    warnings = []
+    call(client: client, ip_selector: nil, on_warn: ->(m) { warnings << m }, remote_addr: '45.83.91.200',
+         env: { 'action_dispatch.remote_ip' => ActionDispatch::RemoteIp::GetIp.new(
+           ActionDispatch::Request.new('REMOTE_ADDR' => '45.83.91.200'), false, []
+         ) }, headers: { 'X-Forwarded-For' => PUBLIC_IP })
+
+    assert_equal 1, warnings.grep(/trusted_proxies/).length, warnings.inspect
+  end
+
+  # A CDN in front of the proxy: its edge is the right-most address the proxy
+  # added, the visitor's left of it. Said once, with no text of the header.
+  def test_a_public_address_left_of_the_one_looked_up_warns_once_of_a_cdn
+    client, = serving(answer(PUBLIC_IP))
+    warnings = []
+    stack = InternetData::Rails::Middleware.new(APP, client: client, on_warn: ->(m) { warnings << m })
+    ["45.83.91.7, #{PUBLIC_IP}", "45.83.91.8, #{PUBLIC_IP}"].each do |forwarded|
+      Rack::MockRequest.new(stack).get('/', 'REMOTE_ADDR' => '10.0.0.2', 'HTTP_X_FORWARDED_FOR' => forwarded)
+    end
+
+    assert_equal 1, warnings.length, warnings.inspect
+    assert_match(/If a CDN is in front, add its ranges to trusted_proxies/, warnings.first)
+    refute_match(/45\.83\.91\./, warnings.first)
+  end
+
+  def test_no_cdn_is_suspected_of_one_address_a_private_one_an_untrusted_peer_or_a_named_selector
+    client, = serving(answer(PUBLIC_IP))
+    warnings = []
+    warn = ->(m) { warnings << m }
+    [PUBLIC_IP, "10.0.0.9, #{PUBLIC_IP}", "#{PUBLIC_IP}, #{PUBLIC_IP}", ''].each do |forwarded|
+      call(client: client, on_warn: warn, remote_addr: '10.0.0.2', headers: { 'X-Forwarded-For' => forwarded })
+    end
+    call(client: client, on_warn: warn, remote_addr: '45.83.91.200',
+         headers: { 'X-Forwarded-For' => "45.83.91.7, #{PUBLIC_IP}" })
+    call(client: client, on_warn: warn, remote_addr: '10.0.0.2', ip_selector: InternetData::Rails.xff_ip_selector(1),
+         headers: { 'X-Forwarded-For' => "45.83.91.7, #{PUBLIC_IP}" })
+
+    assert_empty warnings.grep(/CDN/), warnings.inspect
+  end
+
+  # What a failed lookup says, end to end through the adapter, once a minute.
+  def test_corpus_a_failed_lookup_is_said_once_and_the_request_let_through_or_refused
+    failed = MIDDLEWARE.fetch('failedLookups')
+    failed['cases'].each do |c|
+      [false, true].each do |closed|
+        Typhoeus::Expectation.clear
+        client, = serving({ 'ip' => PUBLIC_IP }.merge(c['body']), status: c['status'], headers: c['headers'])
+        errors = []
+        warnings = []
+        stack = InternetData::Rails::Middleware.new(
+          APP, client: client, ip_selector: ->(_r) { PUBLIC_IP }, block_condition: failed['condition'],
+               fail_closed: closed, on_error: ->(m) { errors << m }, on_warn: ->(m) { warnings << m }
+        )
+        responses = Array.new(3) { Rack::MockRequest.new(stack).get('/', 'REMOTE_ADDR' => '127.0.0.1') }
+        why = "#{c['name']}, fail_closed #{closed}"
+
+        assert_equal [closed ? 403 : 200] * 3, responses.map(&:status), why
+        refute JSON.parse(responses.first.body)['answered'], why unless closed
+        lines = c['log'] && (c['log']['level'] == 'error' ? errors : warnings)
+        if lines.nil?
+          assert_empty errors + warnings, why
+          next
+        end
+        assert_equal 1, lines.length, "#{why}: #{errors + warnings}"
+        assert_equal 1, (errors + warnings).length, why
+        assert_includes lines.first, "a lookup raised #{c['log']['names']}", why
+        assert_includes lines.first, closed ? 'refused' : 'let through', why
+      end
+    end
+  end
+
+  def test_corpus_a_middleware_given_no_key_says_so_once_when_built
+    expect = MIDDLEWARE.fetch('noKey')
+    expect['keys'].each do |key|
+      warnings = []
+      InternetData::Rails::Middleware.new(APP, api_key: key, on_warn: ->(m) { warnings << m })
+
+      assert_equal expect['warnings'], warnings.length, "#{key.inspect}: #{warnings}"
+      assert_includes warnings.first, expect['names'], key.inspect
+    end
+  end
+
+  def test_corpus_a_long_agent_is_cut_and_the_visitor_refused
+    long = MIDDLEWARE.fetch('longAgent')
+    long['agents'].each do |spec|
+      agent = spec['prefix'] + (spec['repeat'] * spec['times'])
+      requests = []
+      server = TestServer.new(delay: 0) do |path, _body|
+        requests << path
+        path.bytesize > 8192 ? [414, '{"error":"URI too long"}'] : [200, JSON.generate(answer(long['ip'], 'is_vpn' => true))]
+      end
+      status, = call(api_key: 'k_long', base_url: server.base_url, allow_bots: true, block_condition: long['condition'],
+                     ip_selector: ->(_r) { long['ip'] }, env: { 'HTTP_USER_AGENT' => agent.b })
+      server.stop
+      query = URI.decode_www_form(URI.parse(requests.first).query, Encoding::BINARY).to_h
+
+      assert_equal 403, status, spec['repeat']
+      assert_equal long['expect']['requests'], requests.length, spec['repeat']
+      assert_equal agent.b.byteslice(0, spec['sentBytes']), query['user_agent'].b, spec['repeat']
+    end
+  end
+
+  # Inserted by hand in a Rails app, an error still goes to Rails' own logger.
+  def test_a_hand_inserted_middleware_logs_an_error_to_the_rails_logger
+    require 'rails'
+    client, = serving({ 'ip' => PUBLIC_IP, 'error' => 'bad key' }, status: 401)
+    io = StringIO.new
+    saved = ::Rails.logger
+    ::Rails.logger = Logger.new(io)
+    call(client: client, ip_selector: ->(_r) { PUBLIC_IP })
+
+    assert_match(/ERROR.*\[internetdata\] a lookup raised unauthorized/, io.string)
+  ensure
+    ::Rails.logger = saved if ::Rails.respond_to?(:logger=)
+  end
+
   def test_corpus_conditions
     MIDDLEWARE['conditions'].each do |c|
       why = "#{c['name']}: #{c['why']}"
       ip = c['bogon'] || c['body']['ip']
-      client, = serving(c['body'] || { 'ip' => ip })
+      client, calls = serving(c['body'] || { 'ip' => ip })
       warnings = []
-      status, = call(client: client, ip_selector: ->(_r) { ip },
-                     block_condition: c['condition'], on_warn: ->(m) { warnings << m })
+      status, body = call(client: client, ip_selector: ->(_r) { ip },
+                          block_condition: c['condition'], on_warn: ->(m) { warnings << m })
 
       assert_equal(c['expect']['blocked'] ? 403 : 200, status, why)
+      # A case expecting no refusal passed with the lookup never made.
+      unless c['expect']['blocked']
+        assert body['attached'], why
+        assert body['answered'], why
+      end
+      assert_equal(c['bogon'] ? 0 : 1, calls.length, why)
       reported = warnings.grep(/does not include/)
       assert_equal(c['expect']['missing'].empty? ? 0 : 1, reported.length, why)
       c['expect']['missing'].each { |m| assert_match(/#{m}/, reported.first, why) }

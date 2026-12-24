@@ -56,7 +56,8 @@ class RailtieOptionsTest < Minitest::Test
     output, status = boot(config)
 
     assert status.success?, output
-    refute_match(/\[internetdata\]/, output)
+    # The lookup fails against a closed port, which is logged; no key is stray or missing.
+    refute_match(/unknown option|no API key/, output)
     assert_match(/^status 200$/, output)
   end
 end

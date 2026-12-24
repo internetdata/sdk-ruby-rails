@@ -96,7 +96,8 @@ class UnknownOptionsTest < Minitest::Test
   def test_the_adapters_own_options_are_known_and_are_what_a_misspelling_of_them_suggests
     warnings = []
     InternetData::Rails::Middleware.new(
-      APP, on_blockd: ->(_request, _lookup) { [403, {}, []] }, enable: false, on_warn: ->(message) { warnings << message }
+      APP, api_key: 'k_own', on_blockd: ->(_request, _lookup) { [403, {}, []] }, enable: false,
+           on_warn: ->(message) { warnings << message }
     )
 
     assert_equal 2, warnings.length
@@ -107,7 +108,7 @@ class UnknownOptionsTest < Minitest::Test
   def test_a_string_key_is_warned_of_with_the_symbol_to_write
     warnings = []
     InternetData::Rails::Middleware.new(
-      APP, **{ 'block_condition' => { is_vpn: true } }, on_warn: ->(message) { warnings << message }
+      APP, **{ 'block_condition' => { is_vpn: true } }, api_key: 'k_string', on_warn: ->(message) { warnings << message }
     )
 
     assert_equal 1, warnings.length
