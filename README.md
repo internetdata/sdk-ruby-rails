@@ -24,6 +24,8 @@ Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package bri
 config.internetdata = { api_key: ENV["INTERNETDATA_API_KEY"] }
 ```
 
+Or set it from a file in `config/initializers`, as `Rails.application.config.internetdata = { ... }`. A middleware of your own that goes before or after this one is placed from an initializer declared `after: "internetdata.middleware"`, since this one is inserted after `config/initializers` has run.
+
 ```ruby
 class HomeController < ApplicationController
   def index
@@ -56,17 +58,24 @@ A condition is written in the shape of an answer, keyed by the same names the AP
 
 ```ruby
 [{ is_tor: true }, { is_relay: true }, { is_anycast: true }] # on every plan
-{ asn: { type: "hosting" } }                                 # the network's type
+{ asn: { asn: [9009, 212_238] } }                            # networks by number
 [{ is_carrier: true }, { is_satellite: true }]               # carrier and satellite space
 { is_bot: true }                                             # crawlers, monitors and scanners
 { place: { category: "airport" } }                           # an address in a known place
-[{ is_hosting: true }, { is_cdn: true }]                     # traffic from servers, not people
-[{ is_vpn: true }, { is_tor: true }, { is_resproxy: true }]  # anonymity: a list is OR
-{ is_vpn: true, vpn: { provider: "nordvpn" } }               # one provider
-{ resproxy: { hits: { gte: 5 } } }                           # a numeric threshold
+{ is_cdn: true }                                             # a content delivery network
+[{ is_vpn: true }, { is_tor: true }]                         # anonymity: a list is OR
+{ is_vpn: true, vpn: { provider: :nordvpn } }                # one provider
+{ dcproxy: { hits: { gte: 5 } } }                            # a numeric threshold
 ```
 
-Symbol and string keys both work. Values are matched by equality, strings without regard to case. An Array means any-of. A Hash of `gte`/`gt`/`lte`/`lt` compares numbers, and every bound you give must hold, so two of them are a range. A member the answer holds as a list, such as `pubproxy.protocols` or the `web` rows, matches when any element does, and a nested condition on one matches when every member of it matches the same element (`{ web: { port: 443 } }`). Members set to `false` or `nil` are ignored, so a condition states the signals you act on; one that constrains nothing would match every request, and is refused when the middleware is built rather than silently blocking all your traffic.
+A rule on residential proxies or hosting also refuses people on iCloud Private Relay, Apple's service for iPhone and Mac users, whose addresses are often seen as both. To act on either, leave `block_condition` alone and decide in your own code, asking `is_relay` first:
+
+```ruby
+result = InternetData::Rails.lookup(request)&.result
+suspect = result && !result.relay? && (result.resproxy? || result.hosting?)
+```
+
+Symbol and string keys both work. Values are matched by equality, strings without regard to case, and a Symbol as its name. A Range matches a number it covers. An Array means any-of. A Hash of `gte`/`gt`/`lte`/`lt` compares numbers, and every bound you give must hold, so two of them are a range. A member the answer holds as a list, such as `pubproxy.protocols` or the `web` rows, matches when any element does, and a nested condition on one matches when every member of it matches the same element (`{ web: { port: 443 } }`). Members set to `false` or `nil` are ignored, so a condition states the signals you act on; one that constrains nothing would match every request, and is refused when the middleware is built rather than silently blocking all your traffic. So is a value nothing in an answer can match, such as a Regexp.
 
 Replace the refusal with `on_blocked`, which returns a Rack triplet:
 
@@ -84,7 +93,7 @@ With `allow_bots: true`, the request's own `User-Agent` goes with its lookup whe
 # config/application.rb
 config.internetdata = {
   api_key: ENV["INTERNETDATA_API_KEY"],
-  block_condition: { is_hosting: true },
+  block_condition: { is_bot: true },
   allow_bots: true,
 }
 ```
@@ -92,7 +101,7 @@ config.internetdata = {
 ```ruby
 # config.ru, or any Rack app
 use InternetData::Rails::Middleware, api_key: ENV["INTERNETDATA_API_KEY"],
-                                     block_condition: { is_hosting: true }, allow_bots: true
+                                     block_condition: { is_bot: true }, allow_bots: true
 ```
 
 The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the operator does not vouch for the address, `unverifiable` for a bot nothing published can confirm, or `not_bot`. Only an answer from a paid plan that includes it carries one: a key on any other plan, a free key included, is never answered one, so nothing is let through, and the middleware warns once. With it on, a condition can name the verdict, refusing a client that claims a crawler it is not:
@@ -107,7 +116,7 @@ An answer with an agent is cached apart from the address's plain answer and from
 
 This is the setting that decides whether any of the above works, and it is the one thing only you can get right.
 
-**In Rails**, the default reads `env["action_dispatch.remote_ip"]`, the answer `ActionDispatch::RemoteIp` computed from `X-Forwarded-For` minus your `config.action_dispatch.trusted_proxies`. That is the right fix behind a load balancer: tell Rails which proxies are yours and it resolves the visitor for you. Without it, and behind one, every visitor gets your proxy's country and network, and if it is a hosting address, a hosting rule blocks everyone. `Rack::Request#ip` does *not* read that entry, so reading Rails' own is what makes your `trusted_proxies` mean anything here. **With nothing in front of the app server, that default can be forged**: `RemoteIp` believes `X-Forwarded-For` without checking that the connection came from a proxy, so any visitor picks the address that gets looked up. There, pass `ip_selector: ->(request) { request.ip }`. The middleware warns once when it sees that setup: a request carrying `X-Forwarded-For`, `Client-IP` or `Forwarded` from a public address outside `trusted_proxies`.
+**In Rails**, the default reads `env["action_dispatch.remote_ip"]`, the answer `ActionDispatch::RemoteIp` computed from `X-Forwarded-For` minus your `config.action_dispatch.trusted_proxies`. That is the right fix behind a load balancer: tell Rails which proxies are yours and it resolves the visitor for you. A CDN in front of your own proxy (Cloudflare in front of nginx or Kamal, say) is one more: add its address ranges to `trusted_proxies` too, or every visitor is looked up as the CDN's edge. The middleware warns once when a request shows another public address left of the one looked up. Kamal's proxy with `ssl: true` drops the header a CDN writes unless `forward_headers: true` is set, so nothing on the request shows it there. Without it, and behind one, every visitor gets your proxy's country and network, and if it is a hosting address, a hosting rule blocks everyone. `Rack::Request#ip` does *not* read that entry, so reading Rails' own is what makes your `trusted_proxies` mean anything here. **With nothing in front of the app server, that default can be forged**: `RemoteIp` believes `X-Forwarded-For` without checking that the connection came from a proxy, so any visitor picks the address that gets looked up. There, pass `ip_selector: ->(request) { request.ip }`. The middleware warns once when it sees that setup: a request carrying `X-Forwarded-For`, `Client-IP` or `Forwarded` from a public address outside `trusted_proxies`.
 
 **In a bare Rack app** there is no such entry and the default falls back to `Rack::Request#ip`. Rack's `ip` returns the connecting address, `REMOTE_ADDR`, unless that is a trusted proxy, which by default means a loopback or private address. Only then does it read the forwarding headers, and it takes the right-most entry that is not a trusted proxy. The test suite pins both. Behind an edge on a public address, or one that appends rather than overwrites, name your edge's header instead:
 
@@ -133,7 +142,9 @@ If the address resolves to a private one, the middleware says so once. That is e
 
 The request is let through, and the reason is on `lookup.error`. Our outage should not become yours, so a network failure, a rate limit or a rejected key all fail open. Pass `fail_closed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-**A spent quota is a failed lookup too**: the organization's, or with no key the address's own. The API answers it with a `429`, which `internetdata` raises as `quota_exceeded`. The middleware lets the request through with no answer on it, so a condition built on the fields a free key lacks never runs on a bare answer, or refuses it under `fail_closed`. An answer that carries `cap_reached` true (none does today) is raised the same way. Each one is also logged as one error naming `quota_exceeded`, at most once a minute per middleware: to `Rails.logger` in Rails, to stderr elsewhere, or to the `on_error:` callable you pass. A key past its quota is logged from 2.0.3. A request that fails any other way logs nothing. The answer is on the error when you want it:
+Each of those is said, at most once a minute per middleware. A rejected key (`unauthorized`, `forbidden`) is logged as an error, to `Rails.logger` in Rails, standard error elsewhere, or your `on_error:`. A network failure, a server error or a rate limit is a warning, to standard error or your `on_warn:`. A `bad_request` logs nothing, since a visitor can cause one. Without an `api_key` or a `client:`, addresses are looked up on the small quota your server's own address has, and the middleware warns once when it is built.
+
+**A spent quota is a failed lookup too**: the organization's, or with no key the address's own. The API answers it with a `429`, which `internetdata` raises as `quota_exceeded`. The middleware lets the request through with no answer on it, so a condition built on the fields a free key lacks never runs on a bare answer, or refuses it under `fail_closed`. An answer that carries `cap_reached` true (none does today) is raised the same way. Each one is also logged as one error naming `quota_exceeded`, at most once a minute per middleware: to `Rails.logger` in Rails, to stderr elsewhere, or to the `on_error:` callable you pass. A key past its quota is logged from 2.0.3. The answer is on the error when you want it:
 
 ```ruby
 lookup = InternetData::Rails.lookup(request)

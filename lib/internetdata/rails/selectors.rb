@@ -31,11 +31,10 @@ module InternetData
     # says so once when it sees that setup.
     #
     # Outside Rails there is no such entry and this falls back to
-    # `Rack::Request#ip`. Under Rack 3 that is the peer itself unless the peer
-    # is a trusted proxy (loopback or private by default). Rack 2 returned the
-    # left-most `X-Forwarded-For` entry after dropping private and loopback
-    # addresses, which is whatever the caller sent: there, behind nothing,
-    # prefer {.header_ip_selector} or your own.
+    # `Rack::Request#ip`, under Rack 2 and 3 alike: the peer itself unless the
+    # peer is a trusted proxy (loopback or private by default), and then the
+    # right-most `X-Forwarded-For` entry that is no trusted proxy. With nothing
+    # in front of the app server, a public visitor is the peer, which it answers.
     def default_ip_selector
       SELECTORS.default
     end
