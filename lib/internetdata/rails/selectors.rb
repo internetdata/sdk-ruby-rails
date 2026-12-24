@@ -102,7 +102,39 @@ module InternetData
     def public_address?(ip)
       IPAddr.new(ip)
       !InternetData::Bogon.bogon?(ip)
-    rescue IPAddr::Error
+    rescue ArgumentError
+      false
+    end
+
+    # @api private
+    # Whether a request from a trusted proxy holds, in its X-Forwarded-For, a
+    # public address left of `looked_up` and other than it: what a CDN in front
+    # of that proxy, its ranges not trusted, looks like. Only the last few
+    # entries left of it are read, since a visitor can write any number.
+    def address_behind?(request, looked_up)
+      return false unless trusted_peer?(request, request.get_header('REMOTE_ADDR').to_s)
+
+      chain = request.get_header('HTTP_X_FORWARDED_FOR').to_s.split(',').map(&:strip)
+      at = chain.rindex { |entry| same_address?(entry, looked_up) }
+      return false if at.nil?
+
+      chain[0, at].last(10).any? { |entry| public_address?(entry) && !same_address?(entry, looked_up) }
+    end
+
+    # @api private
+    # Whether Rails' RemoteIp, or else Rack, takes `peer` for a proxy.
+    def trusted_peer?(request, peer)
+      remote_ip = request.get_header('action_dispatch.remote_ip')
+      return request.trusted_proxy?(peer) && !peer.empty? if remote_ip.nil?
+
+      proxies = remote_ip.instance_variable_get(:@proxies)
+      proxies.respond_to?(:any?) && proxies.any? { |proxy| proxy === peer } # rubocop:disable Style/CaseEquality
+    end
+
+    # @api private
+    def same_address?(one, other)
+      IPAddr.new(one.to_s) == IPAddr.new(other.to_s)
+    rescue ArgumentError
       false
     end
 

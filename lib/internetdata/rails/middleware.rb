@@ -34,6 +34,7 @@ module InternetData
         # Only the default selector reads Rails' remote_ip, or Rack's ip.
         @check_forgery = !options.key?(:ip_selector)
         @check_passed_through = @check_forgery
+        @check_behind = @check_forgery
         @on_warn = options[:on_warn]
         @core = InternetData::Middleware::Core.new(
           Rails.default_ip_selector, Rails::SELECTORS.user_agent, known_options: OWN_OPTIONS, **options
@@ -47,6 +48,7 @@ module InternetData
         lookup = @core.evaluate(request)
         return @app.call(env) if lookup.nil?
 
+        warn_behind(request, lookup.ip) if @check_behind
         env[ENV_KEY] = lookup
         return @on_blocked.call(request, lookup) if lookup.blocked?
 
@@ -81,6 +83,16 @@ module InternetData
                   'If yours does, clear the header there (nginx: proxy_set_header Forwarded "";), ' \
                   'or set Rack::Request.forwarded_priority = [:x_forwarded] in config.ru.'
         say(message)
+      end
+
+      # Once, as above. A visitor can write the header too, so it says "if".
+      def warn_behind(request, looked_up)
+        return unless Rails.address_behind?(request, looked_up)
+
+        @check_behind = false
+        say('a request through a trusted proxy holds another public address in X-Forwarded-For, left of the ' \
+            'one looked up. If a CDN is in front, add its ranges to trusted_proxies, or every visitor is ' \
+            "looked up as the CDN's own edge.")
       end
 
       def say(message)
