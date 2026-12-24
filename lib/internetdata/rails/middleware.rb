@@ -38,7 +38,7 @@ module InternetData
 
         @on_blocked ||= method(:refuse)
         # Only the default selector reads Rails' remote_ip, or Rack's ip.
-        @check_forgery = !options.key?(:ip_selector)
+        @check_forgery = options[:ip_selector].nil?
         @check_passed_through = @check_forgery
         @check_behind = @check_forgery
         @on_warn = options[:on_warn]
