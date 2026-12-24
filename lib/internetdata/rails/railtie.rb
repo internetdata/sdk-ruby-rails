@@ -23,7 +23,9 @@ module InternetData
         logger ? logger.error("[internetdata] #{message}") : Kernel.warn("[internetdata] error: #{message}")
       end
 
-      initializer 'internetdata.middleware' do |app|
+      # After config/initializers, where an app sets a gem's options: before
+      # them, a key or a block_condition set there was never read.
+      initializer 'internetdata.middleware', after: :load_config_initializers do |app|
         options = app.config.internetdata.to_h
         next if options.delete(:enabled) == false
 
