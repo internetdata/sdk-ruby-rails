@@ -123,11 +123,21 @@ module InternetData
     # @api private
     # Whether Rails' RemoteIp, or else Rack, takes `peer` for a proxy.
     def trusted_peer?(request, peer)
+      # A unix socket's peer is "" or "unix:", which IPAddr#=== raises for.
+      return false unless ip_address?(peer)
+
       remote_ip = request.get_header('action_dispatch.remote_ip')
-      return request.trusted_proxy?(peer) && !peer.empty? if remote_ip.nil?
+      return request.trusted_proxy?(peer) if remote_ip.nil?
 
       proxies = remote_ip.instance_variable_get(:@proxies)
       proxies.respond_to?(:any?) && proxies.any? { |proxy| proxy === peer } # rubocop:disable Style/CaseEquality
+    end
+
+    # @api private
+    def ip_address?(text)
+      !IPAddr.new(text).nil?
+    rescue ArgumentError
+      false
     end
 
     # @api private
