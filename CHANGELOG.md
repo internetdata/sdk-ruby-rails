@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.11 - 2026-12-24
+
+### Features
+
+- Require internetdata 3.7.0: a refused key and a failed lookup are logged, and a long User-Agent no longer gets past a block ([`c6913fd`](https://github.com/internetdata/sdk-ruby-rails/commit/c6913fdf59f50f7b99a381a440e70209702e5d1d))
+- Warn once that a CDN may be in front, its edge looked up as the visitor ([`8e012f0`](https://github.com/internetdata/sdk-ruby-rails/commit/8e012f0e9a06685af6a524cbff7c4b70046be720))
+
+### Fixes
+
+- Read config.internetdata set in config/initializers, moving no middleware ([`1f33d30`](https://github.com/internetdata/sdk-ruby-rails/commit/1f33d300439ff1a6968183698ca8d181c9ea1c13))
+- Refuse an on_blocked that cannot be called where the middleware is built ([`60362b3`](https://github.com/internetdata/sdk-ruby-rails/commit/60362b31efdd4af0871d2c8645b5fc92036da0bf))
+- Keep the forgeable-peer warning when ip_selector is nil ([`3fff94d`](https://github.com/internetdata/sdk-ruby-rails/commit/3fff94dd973a44c6968ca54383ed33d0048b8ac2))
+- Log errors to Rails.logger however the middleware is inserted ([`87db717`](https://github.com/internetdata/sdk-ruby-rails/commit/87db7178a46685e24f751cd4dac98200da3c3056))
+
 ## 2.0.10 - 2026-12-23
 
 ### Fixes
