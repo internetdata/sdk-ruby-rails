@@ -38,13 +38,14 @@ class RailtieInitializersTest < Minitest::Test
       def call(env) = @app.call(env)
     end
 
+    PEERS = ENV.fetch('PEERS', '10.0.0.2').split(',', -1)
+
     class InitializersApp < ::Rails::Application
       config.root = ARGV[0]
       config.eager_load = false
       config.logger = Logger.new(nil)
       config.secret_key_base = 'x' * 64
       config.hosts.clear
-      %<app>s
       routes.append { root to: ->(_env) { [200, {}, ['handler ran']] } }
     end
     InitializersApp.initialize!
@@ -52,10 +53,13 @@ class RailtieInitializersTest < Minitest::Test
     stack = InitializersApp.middleware.map(&:klass)
     ours = stack.index(InternetData::Rails::Middleware)
     puts "after ours #{stack[ours + 1]}"
+    puts "before ours #{stack[ours - 1]}"
     client = Rack::MockRequest.new(InitializersApp)
     ARGV.drop(2).each do |forwarded|
-      response = client.get('/', 'REMOTE_ADDR' => '10.0.0.2', 'HTTP_X_FORWARDED_FOR' => forwarded)
-      puts "status #{response.status}"
+      PEERS.each do |peer|
+        response = client.get('/', 'REMOTE_ADDR' => peer, 'HTTP_X_FORWARDED_FOR' => forwarded)
+        puts "status #{response.status}"
+      end
     end
     puts "sent #{SENT.uniq.inspect}"
   RUBY
@@ -66,12 +70,12 @@ class RailtieInitializersTest < Minitest::Test
 
   # Boots the app with `initializer` in config/initializers/internetdata.rb and
   # requests it once for each X-Forwarded-For given.
-  def boot(initializer, *forwarded, app: '')
+  def boot(initializer, *forwarded, peers: ['10.0.0.2'])
     Dir.mktmpdir do |root|
       FileUtils.mkdir_p(File.join(root, 'config', 'initializers'))
       File.write(File.join(root, 'config', 'initializers', 'internetdata.rb'), initializer)
-      Open3.capture2e(RbConfig.ruby, '-I', File.expand_path('../lib', __dir__), '-e', format(BOOT, app: app),
-                      root, CORPUS, *forwarded)
+      Open3.capture2e({ 'PEERS' => peers.join(',') }, RbConfig.ruby, '-I', File.expand_path('../lib', __dir__),
+                      '-e', BOOT, root, CORPUS, *forwarded)
     end
   end
 
@@ -101,23 +105,37 @@ class RailtieInitializersTest < Minitest::Test
     refute_match(/CDN/, output)
   end
 
-  # What the later initializer costs: a file in config/initializers can no longer
-  # place a middleware against ours, and an initializer declared after ours can.
-  def test_placing_a_middleware_against_ours_takes_an_initializer_declared_after_it
-    output, status = boot("Rails.application.config.middleware.insert_after InternetData::Rails::Middleware, Marker\n")
-
-    refute status.success?, output
-    assert_match(/No such middleware to insert after/, output)
-
-    after_ours = <<~RUBY
-      initializer 'marker', after: 'internetdata.middleware' do |app|
-        app.middleware.insert_after InternetData::Rails::Middleware, Marker
-      end
-    RUBY
-    output, status = boot(SETTINGS, PUBLIC_IP, app: after_ours)
+  # Reading later moves nothing: a file in config/initializers still places a
+  # middleware against ours, and one it puts after RemoteIp still runs first.
+  def test_a_file_in_config_initializers_places_a_middleware_as_before
+    against_ours = "#{SETTINGS}Rails.application.config.middleware.insert_after InternetData::Rails::Middleware, Marker\n"
+    output, status = boot(against_ours, PUBLIC_IP)
 
     assert status.success?, output
     assert_match(/^after ours Marker$/, output)
     assert_match(/^status 403$/, output)
+
+    after_remote_ip = "#{SETTINGS}Rails.application.config.middleware.insert_after ActionDispatch::RemoteIp, Marker\n"
+    output, status = boot(after_remote_ip, PUBLIC_IP)
+
+    assert status.success?, output
+    assert_match(/^before ours Marker$/, output)
+  end
+
+  def test_enabled_false_in_config_initializers_lets_every_request_through
+    output, status = boot(SETTINGS.sub('block_condition', 'enabled: false, block_condition'), PUBLIC_IP)
+
+    assert status.success?, output
+    assert_match(/^status 200$/, output)
+    assert_match(/^sent \[\]$/, output)
+  end
+
+  # A unix socket's peer is no address, behind Rails' RemoteIp.
+  def test_a_peer_that_is_no_address_is_served
+    output, status = boot(SETTINGS, "45.83.91.7, #{PUBLIC_IP}", peers: ['', 'unix:'])
+
+    assert status.success?, output
+    assert_equal 2, output.scan(/^status (200|403)$/).length, output
+    refute_match(/CDN/, output)
   end
 end

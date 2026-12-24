@@ -18,14 +18,18 @@ module InternetData
     class Railtie < ::Rails::Railtie
       config.internetdata = ActiveSupport::OrderedOptions.new
 
-      # After config/initializers, where an app sets a gem's options: before
-      # them, a key or a block_condition set there was never read.
-      initializer 'internetdata.middleware', after: :load_config_initializers do |app|
-        options = app.config.internetdata.to_h
-        next if options.delete(:enabled) == false
+      # Inserted here, before config/initializers, so a file there can place a
+      # middleware of its own against this one; the options are read later, as
+      # the stack is built, so what such a file sets is read too.
+      initializer 'internetdata.middleware' do |app|
+        next if app.config.internetdata.to_h[:enabled] == false
 
+        options_from = lambda do
+          options = app.config.internetdata.to_h
+          options if options.delete(:enabled) != false
+        end
         app.middleware.insert_after(
-          ActionDispatch::RemoteIp, InternetData::Rails::Middleware, **options
+          ActionDispatch::RemoteIp, InternetData::Rails::Middleware, options_from: options_from
         )
       end
     end

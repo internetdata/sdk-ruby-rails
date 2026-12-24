@@ -35,8 +35,19 @@ module InternetData
         logger ? logger.error("[internetdata] #{message}") : Kernel.warn("[internetdata] error: #{message}")
       end
 
+      # `options_from` is how the Railtie hands over `config.internetdata`, so it
+      # is read as the middleware stack is built, after config/initializers. It
+      # answers nil for `enabled: false`, and every request then passes through.
       def initialize(app, **options)
         @app = app
+        options_from = options.delete(:options_from)
+        if options_from
+          configured = options_from.call
+          @off = configured.nil?
+          return if @off
+
+          options = configured.merge(options)
+        end
         @on_blocked = options.delete(:on_blocked)
         # Refused here: a non-callable one raised NoMethodError on every refusal.
         unless !@on_blocked || @on_blocked.respond_to?(:call)
@@ -56,6 +67,8 @@ module InternetData
       end
 
       def call(env)
+        return @app.call(env) if @off
+
         request = ::Rack::Request.new(env)
         warn_forgeable(request) if @check_forgery
         warn_passed_through(request) if @check_passed_through

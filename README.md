@@ -24,7 +24,7 @@ Requires Ruby 3.3 or newer, and libcurl at runtime, which the `curl` package bri
 config.internetdata = { api_key: ENV["INTERNETDATA_API_KEY"] }
 ```
 
-Or set it from a file in `config/initializers`, as `Rails.application.config.internetdata = { ... }`. A middleware of your own that goes before or after this one is placed from an initializer declared `after: "internetdata.middleware"`, since this one is inserted after `config/initializers` has run.
+Or set it from a file in `config/initializers`, as `Rails.application.config.internetdata = { ... }`: it is read when the middleware stack is built.
 
 ```ruby
 class HomeController < ApplicationController
