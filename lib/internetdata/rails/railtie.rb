@@ -18,18 +18,11 @@ module InternetData
     class Railtie < ::Rails::Railtie
       config.internetdata = ActiveSupport::OrderedOptions.new
 
-      LOG_ERROR = lambda do |message|
-        logger = ::Rails.logger
-        logger ? logger.error("[internetdata] #{message}") : Kernel.warn("[internetdata] error: #{message}")
-      end
-
       # After config/initializers, where an app sets a gem's options: before
       # them, a key or a block_condition set there was never read.
       initializer 'internetdata.middleware', after: :load_config_initializers do |app|
         options = app.config.internetdata.to_h
         next if options.delete(:enabled) == false
-
-        options[:on_error] ||= LOG_ERROR
 
         app.middleware.insert_after(
           ActionDispatch::RemoteIp, InternetData::Rails::Middleware, **options

@@ -28,6 +28,13 @@ module InternetData
       # `config.internetdata` takes to leave the middleware out. Known to the core, so none is a stray.
       OWN_OPTIONS = %i[on_blocked enabled].freeze
 
+      # Where errors go without an `on_error`: Rails' own logger where there is
+      # one, however the middleware was inserted, and standard error otherwise.
+      LOG_ERROR = lambda do |message|
+        logger = defined?(::Rails.logger) ? ::Rails.logger : nil
+        logger ? logger.error("[internetdata] #{message}") : Kernel.warn("[internetdata] error: #{message}")
+      end
+
       def initialize(app, **options)
         @app = app
         @on_blocked = options.delete(:on_blocked)
@@ -42,6 +49,7 @@ module InternetData
         @check_passed_through = @check_forgery
         @check_behind = @check_forgery
         @on_warn = options[:on_warn]
+        options[:on_error] ||= LOG_ERROR
         @core = InternetData::Middleware::Core.new(
           Rails.default_ip_selector, Rails::SELECTORS.user_agent, known_options: OWN_OPTIONS, **options
         )
