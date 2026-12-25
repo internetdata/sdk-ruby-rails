@@ -51,8 +51,8 @@ module InternetData
 
     # @api private
     # The peer, when Rails' RemoteIp let a header that peer sent name the
-    # visitor: `X-Forwarded-For`, `Client-IP` or a `Forwarded` Rack reads, from
-    # a public address outside the proxies RemoteIp trusts, its defaults or
+    # visitor: `X-Forwarded-For`, `Client-IP` or, from Rails 8.1, `Forwarded`,
+    # from a public address outside the proxies RemoteIp trusts, its defaults or
     # trusted_proxies.
     def forgeable_peer(request)
       remote_ip = request.get_header('action_dispatch.remote_ip')
@@ -71,24 +71,32 @@ module InternetData
     end
 
     # @api private
-    # The first header on the request that can name the visitor, or nil.
+    # The first header on the request that can name the visitor to RemoteIp, or
+    # nil. One it never reads would spend the only warning on a harmless request.
     def forwarding_header(request)
       names = { 'X-Forwarded-For' => 'HTTP_X_FORWARDED_FOR', 'Client-IP' => 'HTTP_CLIENT_IP' }
-      names['Forwarded'] = 'HTTP_FORWARDED' if forwarded_priority.include?(:forwarded)
+      names['Forwarded'] = 'HTTP_FORWARDED' if remote_ip_reads_forwarded? && forwarded_priority.include?(:forwarded)
       names.find { |_, key| !request.get_header(key).to_s.empty? }&.first
     end
 
     # @api private
     # The proxy, when a request through it carries `Forwarded` beside
     # `X-Forwarded-For` and Rack reads `Forwarded` first, as Rack 3 does by
-    # default, and so does Rails' RemoteIp, which asks Rack. A proxy writing
-    # only `X-Forwarded-For`, as nginx does, passes the visitor's own
+    # default, and so does Rails' RemoteIp from 8.1, which asks Rack. A proxy
+    # writing only `X-Forwarded-For`, as nginx does, passes the visitor's own
     # `Forwarded` through, and that names the address looked up.
     def passed_through_forwarded(request)
       return nil unless forwarded_priority.first == :forwarded
+      return nil if request.get_header('action_dispatch.remote_ip') && !remote_ip_reads_forwarded?
       return nil if %w[HTTP_FORWARDED HTTP_X_FORWARDED_FOR].any? { |name| request.get_header(name).to_s.empty? }
 
       request.get_header('REMOTE_ADDR').to_s
+    end
+
+    # @api private
+    # Before 8.1 Rails' RemoteIp reads `X-Forwarded-For` alone, whatever Rack does.
+    def remote_ip_reads_forwarded?
+      defined?(::ActionPack) && ::ActionPack.gem_version >= Gem::Version.new('8.1')
     end
 
     # @api private
