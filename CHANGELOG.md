@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.12 - 2026-12-25
+
+### Fixes
+
+- Rails before 8.1: say nothing of a Forwarded header Rails does not read ([`2d87e5d`](https://github.com/internetdata/sdk-ruby-rails/commit/2d87e5d1cabdb555a34418d9241921352e38c266))
+
 ## 2.0.11 - 2026-12-24
 
 ### Features
