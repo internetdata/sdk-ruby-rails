@@ -13,10 +13,19 @@ jobs:
         # Every Ruby still receiving security fixes (endoflife.date); the
         # oldest is the floor the gemspec declares.
         ruby: ['3.3', '3.4', '4.0']
+        rails: ['']
+        # Rails before 8.1 reads fewer forwarding headers, so its answers differ.
+        include:
+          - { ruby: '3.4', rails: '7.1' }
+          - { ruby: '3.4', rails: '7.2' }
+          - { ruby: '3.4', rails: '8.0' }
+    env:
+      RAILS_VERSION: ${{ matrix.rails }}
     steps:
       - uses: actions/checkout@v7
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
+          cache-version: rails-${{ matrix.rails }}
       - run: bundle exec rake test

@@ -9,5 +9,6 @@ gem 'minitest', '~> 5.25'
 gem 'rake', '~> 13.0'
 gem 'rubocop', '~> 1.66', require: false
 # The Railtie's test boots a Rails app; the gem itself needs only Rack.
-gem 'railties', '>= 7.1'
+# RAILS_VERSION, such as 7.2, picks an older one, as CI does.
+gem 'railties', ENV['RAILS_VERSION'].to_s.empty? ? '>= 7.1' : "~> #{ENV.fetch('RAILS_VERSION')}.0"
 gem 'typhoeus', '~> 1.4'
