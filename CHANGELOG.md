@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.13 - 2026-12-26
+
+### Features
+
+- Require internetdata 3.8.0: a wrong base URL is logged, and a withheld crawler agent can be checked ([`af2cab7`](https://github.com/internetdata/sdk-ruby-rails/commit/af2cab73327e208dbba973b5490859c771510fd4))
+
 ## 2.0.12 - 2026-12-25
 
 ### Fixes
