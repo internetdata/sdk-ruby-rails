@@ -110,6 +110,19 @@ The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the op
 block_condition: { user_agent: { verdict: "spoofed" } }
 ```
 
+`lookup.agent_withheld?` is true where a crawler's agent was not sent: past those four, or because its name came after the 1,024 bytes an agent is cut to. No verdict comes back for such a request, so a condition on the verdict cannot match it. To refuse a forged crawler there too, check it in your controllers:
+
+```ruby
+class ApplicationController < ActionController::Base
+  before_action do
+    lookup = InternetData::Rails.lookup(request)
+    if lookup&.agent_withheld? && lookup.result && lookup.result.bot&.dig("verified") != true
+      head :forbidden
+    end
+  end
+end
+```
+
 An answer with an agent is cached apart from the address's plain answer and from another agent's, so a cache that held one entry per visitor holds one per visitor and agent.
 
 ## Where the client address comes from
@@ -142,7 +155,7 @@ If the address resolves to a private one, the middleware says so once. That is e
 
 The request is let through, and the reason is on `lookup.error`. Our outage should not become yours, so a network failure, a rate limit or a rejected key all fail open. Pass `fail_closed: true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-Each of those is said, at most once a minute per middleware. A rejected key (`unauthorized`, `forbidden`) is logged as an error, to `Rails.logger` in Rails, standard error elsewhere, or your `on_error:`. A network failure, a server error or a rate limit is a warning, to standard error or your `on_warn:`. A `bad_request` logs nothing, since a visitor can cause one. Without an `api_key` or a `client:`, addresses are looked up on the small quota your server's own address has, and the middleware warns once when it is built.
+Each of those is said, at most once a minute per middleware. A rejected key (`unauthorized`, `forbidden`) is logged as an error, to `Rails.logger` in Rails, standard error elsewhere, or your `on_error:`. A network failure, a server error or a rate limit is a warning, to standard error or your `on_warn:`. A `bad_request` logs nothing, since a visitor can cause one, but for a 404: the API answers no address with one, so the `base_url` is wrong and nobody is being checked, which is logged as an error too. Without an `api_key` or a `client:`, addresses are looked up on the small quota your server's own address has, and the middleware warns once when it is built.
 
 **A spent quota is a failed lookup too**: the organization's, or with no key the address's own. The API answers it with a `429`, which `internetdata` raises as `quota_exceeded`. The middleware lets the request through with no answer on it, so a condition built on the fields a free key lacks never runs on a bare answer, or refuses it under `fail_closed`. An answer that carries `cap_reached` true (none does today) is raised the same way. Each one is also logged as one error naming `quota_exceeded`, at most once a minute per middleware: to `Rails.logger` in Rails, to stderr elsewhere, or to the `on_error:` callable you pass. A key past its quota is logged from 2.0.3. The answer is on the error when you want it:
 
