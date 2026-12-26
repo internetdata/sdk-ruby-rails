@@ -642,8 +642,30 @@ class MiddlewareTest < Minitest::Test
         assert_equal 1, (errors + warnings).length, why
         assert_includes lines.first, "a lookup raised #{c['log']['names']}", why
         assert_includes lines.first, closed ? 'refused' : 'let through', why
+        refute_includes lines.first, c['body'].values.first.to_s, why
       end
     end
+  end
+
+  # A base_url that names no lookup API, over a real socket: every lookup is a 404 and nobody is checked,
+  # which one error line a minute says, naming neither the URL nor the answer.
+  def test_a_wrong_base_url_is_logged_as_an_error_and_the_visitor_let_through
+    server = TestServer.new(delay: 0) { |_path, _body| [404, '{"error":"no such route"}'] }
+    origin = server.base_url
+    errors = []
+    stack = InternetData::Rails::Middleware.new(
+      APP, api_key: 'k_wrong', base_url: "#{origin}/wrong", ip_selector: ->(_r) { PUBLIC_IP },
+           block_condition: { is_vpn: true }, on_error: ->(m) { errors << m }, on_warn: ->(m) { flunk("warned: #{m}") }
+    )
+    statuses = Array.new(3) { Rack::MockRequest.new(stack).get('/', 'REMOTE_ADDR' => '127.0.0.1').status }
+    server.stop
+
+    assert_equal [200] * 3, statuses
+    assert_equal 1, errors.length, errors.inspect
+    assert_includes errors.first, 'status 404'
+    assert_includes errors.first, 'check the base URL'
+    refute_includes errors.first, origin
+    refute_includes errors.first, 'no such route'
   end
 
   def test_corpus_a_middleware_given_no_key_says_so_once_when_built

@@ -126,6 +126,25 @@ class AllowBotsTest < Minitest::Test
     assert_equal 403, get(app).first
   end
 
+  # The README's check for a crawler agent that was not sent: past four for one address no verdict comes back,
+  # so a condition on the verdict cannot refuse it.
+  def test_a_withheld_agent_is_refused_by_the_readmes_check
+    origin('verified')
+    guard = lambda do |env|
+      lookup = InternetData::Rails.lookup(env)
+      next [403, {}, []] if lookup&.agent_withheld? && lookup.result && lookup.result.bot&.dig('verified') != true
+
+      APP.call(env)
+    end
+    app = Rack::Builder.new do
+      use InternetData::Rails::Middleware, api_key: 'k_readme', allow_bots: true,
+                                           block_condition: { user_agent: { verdict: 'spoofed' } }
+      run guard
+    end.to_app
+
+    assert_equal [200, 200, 200, 200, 403], (1..5).map { |n| get(app, examplebot(n)).first }
+  end
+
   # Keyless, or past a free key's full answers for the day, no answer carries a verdict.
   def test_an_answer_without_a_verdict_warns_once
     origin(nil)
