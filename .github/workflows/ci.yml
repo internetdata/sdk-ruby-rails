@@ -12,7 +12,7 @@ jobs:
       matrix:
         # Every Ruby still receiving security fixes (endoflife.date); the
         # oldest is the floor the gemspec declares.
-        ruby: ['3.3', '3.4', '4.0']
+        ruby: ['3.3', '3.4', '4.0', '4.1']
         rails: ['']
         # Rails before 8.1 reads fewer forwarding headers, so its answers differ.
         include:
