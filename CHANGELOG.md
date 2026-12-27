@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.14 - 2026-12-27
+
+### Fixes
+
+- Require internetdata 3.8.1: a header holding a bad byte no longer raises ([`6bad675`](https://github.com/internetdata/sdk-ruby-rails/commit/6bad6751efa407a6491b298eb78bc97df4610d10))
+
 ## 2.0.13 - 2026-12-26
 
 ### Features
