@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.15 - 2026-12-28
+
+### Features
+
+- Require internetdata 3.9.0: proxy details say how they matched, and long batch lines fail alone ([`7180489`](https://github.com/internetdata/sdk-ruby-rails/commit/7180489f4385c29d8ba247abee1a51d12b1ceb48))
+
 ## 2.0.14 - 2026-12-27
 
 ### Fixes
