@@ -110,13 +110,14 @@ The verdict is on `lookup.result.user_agent`: `verified`, `spoofed` where the op
 block_condition: { user_agent: { verdict: "spoofed" } }
 ```
 
-`lookup.agent_withheld?` is true where a crawler's agent was not sent: past those four, or because its name came after the 1,024 bytes an agent is cut to. No verdict comes back for such a request, so a condition on the verdict cannot match it. To refuse a forged crawler there too, check it in your controllers:
+`lookup.agent_withheld?` is true where a crawler's agent was not sent: past those four, or because its name came after the 1,024 bytes an agent is cut to. No verdict comes back for such a request, so a condition on the verdict cannot match it. To refuse a forged crawler there too, check it in your controllers against `bot`, on a plan that answers it. On a plan that does not, nothing can check such a request, and this lets it through, a forged one included, rather than refuse the real crawler:
 
 ```ruby
 class ApplicationController < ActionController::Base
   before_action do
     lookup = InternetData::Rails.lookup(request)
-    if lookup&.agent_withheld? && lookup.result && lookup.result.bot&.dig("verified") != true
+    bot = lookup&.result&.bot  # nil on a plan that does not answer it
+    if lookup&.agent_withheld? && bot && bot["verified"] != true
       head :forbidden
     end
   end

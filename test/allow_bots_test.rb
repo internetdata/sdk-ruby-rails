@@ -23,13 +23,15 @@ class AllowBotsTest < Minitest::Test
   end
 
   # Answers every lookup as a hosting address, with `verdict` for the agent it
-  # was sent, or none, and returns the user_agent query each lookup carried.
-  def origin(verdict)
+  # was sent, or none, and `bot` where given, as a plan that answers it does.
+  # Returns the user_agent query each lookup carried.
+  def origin(verdict, bot: nil)
     sent = []
     Typhoeus.stub(%r{\A#{Regexp.escape(BASE_URL)}/}).and_return do |request|
       agent = (request.options[:params] || {}).transform_keys(&:to_s)['user_agent']
       sent << agent
       body = answer(PEER, 'is_vpn' => false, 'is_hosting' => true)
+      body['bot'] = bot unless bot.nil?
       body['user_agent'] = { 'agent' => 'Googlebot', 'kind' => 'bot', 'verdict' => verdict } if agent && verdict
       json_response(200, body)
     end
@@ -128,21 +130,41 @@ class AllowBotsTest < Minitest::Test
 
   # The README's check for a crawler agent that was not sent: past four for one address no verdict comes back,
   # so a condition on the verdict cannot refuse it.
-  def test_a_withheld_agent_is_refused_by_the_readmes_check
-    origin('verified')
+  def checked_app
     guard = lambda do |env|
       lookup = InternetData::Rails.lookup(env)
-      next [403, {}, []] if lookup&.agent_withheld? && lookup.result && lookup.result.bot&.dig('verified') != true
+      bot = lookup&.result&.bot
+      next [403, {}, []] if lookup&.agent_withheld? && bot && bot['verified'] != true
 
       APP.call(env)
     end
-    app = Rack::Builder.new do
+    Rack::Builder.new do
       use InternetData::Rails::Middleware, api_key: 'k_readme', allow_bots: true,
                                            block_condition: { user_agent: { verdict: 'spoofed' } }
       run guard
     end.to_app
+  end
+
+  def test_a_withheld_agent_is_refused_by_the_readmes_check
+    origin('verified', bot: {})
+    app = checked_app
 
     assert_equal [200, 200, 200, 200, 403], (1..5).map { |n| get(app, examplebot(n)).first }
+  end
+
+  def test_a_withheld_agent_of_a_verified_address_passes_the_readmes_check
+    origin('verified', bot: { 'verified' => true })
+    app = checked_app
+
+    assert_equal [200] * 5, (1..5).map { |n| get(app, examplebot(n)).first }
+  end
+
+  # A plan without `bot` leaves nothing to check the request with, so a real crawler must not be refused.
+  def test_the_readmes_check_lets_a_withheld_agent_through_where_the_answer_has_no_bot
+    origin('verified')
+    app = checked_app
+
+    assert_equal [200] * 5, (1..5).map { |n| get(app, examplebot(n)).first }
   end
 
   # Keyless, or past a free key's full answers for the day, no answer carries a verdict.
