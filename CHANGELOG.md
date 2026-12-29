@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.16 - 2026-12-29
+
+### Fixes
+
+- Require internetdata 3.9.1: a visitor's address with a port is looked up ([`a476e3f`](https://github.com/internetdata/sdk-ruby-rails/commit/a476e3f91945d911631670020118a08d5cab0852))
+
 ## 2.0.15 - 2026-12-28
 
 ### Features

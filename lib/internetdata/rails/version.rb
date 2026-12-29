@@ -2,6 +2,6 @@
 
 module InternetData
   module Rails
-    VERSION = '2.0.15'
+    VERSION = '2.0.16'
   end
 end
