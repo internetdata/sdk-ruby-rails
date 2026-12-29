@@ -181,7 +181,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The free plan's answer leaves out `is_vpn`, `is_hosting`, `is_cdn`, the four proxy flags, `is_bot`, `is_place`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, the detail behind them (`place` among it), `company` and `abuse`, the network's type, and the paid members inside `location`, such as `location["city"]`. A member your plan does not include is `nil`, which means "not in your plan" rather than "checked, and no", and Ruby makes that easy to lose, since `nil` and `false` are both falsy.
+The free plan's answer leaves out `is_vpn`, `is_hosting`, `is_cdn`, the five proxy flags (`is_resproxy`, `is_dcproxy`, `is_mobproxy`, `is_ispproxy` and `is_pubproxy`), `is_bot`, `is_place`, `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, the detail behind them (`place` among it), `company` and `abuse`, the network's type, and the paid members inside `location`, such as `location["city"]`. A member your plan does not include is `nil`, which means "not in your plan" rather than "checked, and no", and Ruby makes that easy to lose, since `nil` and `false` are both falsy.
 
 ```ruby
 lookup.result.vpn?            # true or false, never nil
