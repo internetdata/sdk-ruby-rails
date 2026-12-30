@@ -3,12 +3,15 @@
 # A visitor's address a proxy wrote with its port, through a real request: looked up and handed on without it.
 
 require_relative 'test_helper'
+require 'action_dispatch'
 require 'rack/mock_request'
 
 class ForwardedPortTest < Minitest::Test
   include TestHelper
 
   PUBLIC_IP = '45.83.91.1'
+  OTHER = '9.9.9.9'
+  V6 = '2001:4860:4860::8888'
 
   def setup
     Typhoeus::Expectation.clear
@@ -40,6 +43,51 @@ class ForwardedPortTest < Minitest::Test
 
     assert_equal [403, PUBLIC_IP], [status, handed]
     assert_equal ["#{BASE_URL}/#{PUBLIC_IP}"], calls
+  end
+
+  # The address looked up behind a proxy at 10.0.0.2, and what the middleware warned of, under Rails' RemoteIp.
+  def through_rails(headers)
+    calls = stub_lookups(PUBLIC_IP => { body: answer(PUBLIC_IP) }, OTHER => { body: answer(OTHER) },
+                         V6 => { body: answer(V6) })
+    warned = []
+    handed = nil
+    middleware = InternetData::Rails::Middleware.new(
+      lambda do |env|
+        handed = InternetData::Rails.lookup(env)&.ip
+        [200, {}, []]
+      end,
+      client: InternetData::Client.new(cache: false, retries: 0), on_warn: ->(message) { warned << message }
+    )
+    env = ::Rack::MockRequest.env_for('/', { 'REMOTE_ADDR' => '10.0.0.2' }.merge(headers))
+    ActionDispatch::RemoteIp.new(middleware).call(env)
+    Typhoeus::Expectation.clear
+    [handed, calls.length, warned]
+  end
+
+  def test_the_default_reads_an_x_forwarded_for_entry_with_a_port_under_rails
+    { "#{PUBLIC_IP}:51234" => PUBLIC_IP, "[#{V6}]:443" => V6, "#{PUBLIC_IP}:51234, 10.0.0.9:80" => PUBLIC_IP }
+      .each do |forwarded, visitor|
+        handed, sent, = through_rails('HTTP_X_FORWARDED_FOR' => forwarded)
+
+        assert_equal [visitor, 1], [handed, sent], forwarded
+      end
+  end
+
+  # Rails before 8.1 dropped the proxy's entry and took the one the visitor wrote.
+  def test_the_entry_the_proxy_added_wins_over_one_the_visitor_wrote
+    handed, = through_rails('HTTP_X_FORWARDED_FOR' => "#{OTHER}, #{PUBLIC_IP}:51234")
+
+    assert_equal PUBLIC_IP, handed
+  end
+
+  # A disagreeing Client-IP: Rails' own answer stands, or from 8.1 its own error.
+  def test_a_port_never_raises_where_rails_itself_would_not
+    headers = { 'HTTP_X_FORWARDED_FOR' => "#{PUBLIC_IP}:51234", 'HTTP_CLIENT_IP' => OTHER }
+    if ActionPack.gem_version >= Gem::Version.new('8.1')
+      assert_raises(ActionDispatch::RemoteIp::IpSpoofAttackError) { through_rails(headers) }
+    else
+      assert_equal OTHER, through_rails(headers).first
+    end
   end
 
   # Rack's `ip` is the peer as the server wrote it, a port included.

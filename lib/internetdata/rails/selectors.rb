@@ -25,6 +25,10 @@ module InternetData
     # and using Rack's alone would silently ignore the trusted_proxies you
     # configured.
     #
+    # Rails 7.1 to 8.0 drop an `X-Forwarded-For` entry written with a port, as
+    # some load balancers do, so there the answer is asked of RemoteIp again
+    # with the ports taken off. `request.remote_ip` stays as Rails computed it.
+    #
     # **With nothing in front of the app server, Rails' answer can be forged**:
     # `RemoteIp` believes `X-Forwarded-For` from any peer outside
     # trusted_proxies, so a visitor names the address looked up. The middleware
@@ -44,9 +48,35 @@ module InternetData
       # `to_s` because RemoteIp leaves a lazily-resolving object here, not a
       # String, and a lookup needs the address.
       rails = request.get_header('action_dispatch.remote_ip')
-      return rails.to_s unless rails.nil?
+      return request.ip if rails.nil?
 
-      request.ip
+      without_ports(request, rails) || rails.to_s
+    end
+
+    # @api private
+    # RemoteIp's answer for `X-Forwarded-For` with each entry's port taken off,
+    # by its own code, trusted proxies and spoofing check, or nil to leave the
+    # answer it has: no entry has a port, Rails reads ports itself (from 8.1),
+    # or something other than RemoteIp set it. Without this the proxy that wrote
+    # the port was looked up, or an entry the visitor wrote left of it.
+    def without_ports(request, remote_ip)
+      return nil if remote_ip_reads_forwarded?
+      return nil unless defined?(::ActionDispatch::RemoteIp::GetIp) &&
+                        remote_ip.instance_of?(::ActionDispatch::RemoteIp::GetIp)
+
+      # Split as RemoteIp splits it.
+      entries = request.get_header('HTTP_X_FORWARDED_FOR').to_s.scrub.strip.split(/[,\s]+/)
+      bare = entries.map { |entry| InternetData::Middleware.without_port(entry) }
+      return nil if bare == entries
+
+      env = request.env.merge('HTTP_X_FORWARDED_FOR' => bare.join(', '))
+      remote_ip.class.new(
+        ::ActionDispatch::Request.new(env), remote_ip.instance_variable_get(:@check_ip),
+        remote_ip.instance_variable_get(:@proxies)
+      ).to_s
+    rescue ::ActionDispatch::RemoteIp::IpSpoofAttackError
+      # A Client-IP that disagrees: these Rails never compared it with a ported entry.
+      nil
     end
 
     # @api private
