@@ -86,13 +86,13 @@ class ForwardedPortTest < Minitest::Test
     assert_equal 1, warned.grep(/left of the one looked up/).length, warned.inspect
   end
 
-  # A disagreeing Client-IP: Rails' own answer stands, or from 8.1 its own error.
-  def test_a_port_never_raises_where_rails_itself_would_not
+  # Before 8.1 Rails answers the Client-IP here, which the visitor wrote; 8.1 refuses the request.
+  def test_a_client_ip_never_wins_over_the_entry_the_proxy_wrote_with_a_port
     headers = { 'HTTP_X_FORWARDED_FOR' => "#{PUBLIC_IP}:51234", 'HTTP_CLIENT_IP' => OTHER }
     if ActionPack.gem_version >= Gem::Version.new('8.1')
       assert_raises(ActionDispatch::RemoteIp::IpSpoofAttackError) { through_rails(headers) }
     else
-      assert_equal OTHER, through_rails(headers).first
+      assert_equal PUBLIC_IP, through_rails(headers).first
     end
   end
 

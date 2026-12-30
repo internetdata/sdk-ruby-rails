@@ -55,8 +55,8 @@ module InternetData
 
     # @api private
     # RemoteIp's answer for `X-Forwarded-For` with each entry's port taken off,
-    # by its own code, trusted proxies and spoofing check, or nil to leave the
-    # answer it has: no entry has a port, Rails reads ports itself (from 8.1),
+    # by its own code and trusted proxies, or nil to leave the answer it has: no
+    # entry has a port, Rails reads ports itself (from 8.1),
     # or something other than RemoteIp set it. Without this the proxy that wrote
     # the port was looked up, or an entry the visitor wrote left of it.
     def without_ports(request, remote_ip)
@@ -70,13 +70,17 @@ module InternetData
       return nil if bare == entries
 
       env = request.env.merge('HTTP_X_FORWARDED_FOR' => bare.join(', '))
-      remote_ip.class.new(
-        ::ActionDispatch::Request.new(env), remote_ip.instance_variable_get(:@check_ip),
-        remote_ip.instance_variable_get(:@proxies)
-      ).to_s
+      ask_again(env, remote_ip, remote_ip.instance_variable_get(:@check_ip))
+    end
+
+    # @api private
+    def ask_again(env, remote_ip, check_ip)
+      proxies = remote_ip.instance_variable_get(:@proxies)
+      remote_ip.class.new(::ActionDispatch::Request.new(env), check_ip, proxies).to_s
     rescue ::ActionDispatch::RemoteIp::IpSpoofAttackError
-      # A Client-IP that disagrees: these Rails never compared it with a ported entry.
-      nil
+      # A Client-IP that disagrees. These Rails never compared it with a ported entry, so their own
+      # answer is the Client-IP a visitor can write. Unchecked, X-Forwarded-For comes first.
+      ask_again(env, remote_ip, false)
     end
 
     # @api private
