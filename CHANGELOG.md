@@ -2,6 +2,15 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.17 - 2026-12-30
+
+### Fixes
+
+- Require internetdata 3.9.2: a base URL with an unusable port is refused, and a User-Agent is sent as UTF-8 ([`a99b9d4`](https://github.com/internetdata/sdk-ruby-rails/commit/a99b9d4108d91195b934ae5a006a3e7fdac5c9fb))
+- Under Rails 7.1 to 8.0, a Client-IP header never wins over an X-Forwarded-For entry with a port ([`e971800`](https://github.com/internetdata/sdk-ruby-rails/commit/e971800bbdbdd5d1747f43705acfb1856f1797b0))
+- Warn of a CDN when X-Forwarded-For entries carry ports ([`94b8cad`](https://github.com/internetdata/sdk-ruby-rails/commit/94b8cadc2dfd2fe02c6253152c31f4c498b0307d))
+- Under Rails 7.1 to 8.0, look up the visitor whose X-Forwarded-For entry has a port ([`5c53d3a`](https://github.com/internetdata/sdk-ruby-rails/commit/5c53d3a33f42d04fdd8b010eaa7eb64db74a1a47))
+
 ## 2.0.16 - 2026-12-29
 
 ### Fixes
