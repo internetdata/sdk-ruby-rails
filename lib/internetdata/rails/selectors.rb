@@ -151,7 +151,8 @@ module InternetData
     def address_behind?(request, looked_up)
       return false unless trusted_peer?(request, request.get_header('REMOTE_ADDR').to_s)
 
-      chain = request.get_header('HTTP_X_FORWARDED_FOR').to_s.split(',').map(&:strip)
+      header = request.get_header('HTTP_X_FORWARDED_FOR').to_s
+      chain = header.split(',').map { |entry| InternetData::Middleware.without_port(entry.strip) }
       at = chain.rindex { |entry| same_address?(entry, looked_up) }
       return false if at.nil?
 

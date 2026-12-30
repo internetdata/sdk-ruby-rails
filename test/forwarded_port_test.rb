@@ -80,6 +80,12 @@ class ForwardedPortTest < Minitest::Test
     assert_equal PUBLIC_IP, handed
   end
 
+  def test_the_cdn_warning_reads_entries_with_their_ports_taken_off
+    _, _, warned = through_rails('HTTP_X_FORWARDED_FOR' => "#{PUBLIC_IP}:51234, #{OTHER}:443")
+
+    assert_equal 1, warned.grep(/left of the one looked up/).length, warned.inspect
+  end
+
   # A disagreeing Client-IP: Rails' own answer stands, or from 8.1 its own error.
   def test_a_port_never_raises_where_rails_itself_would_not
     headers = { 'HTTP_X_FORWARDED_FOR' => "#{PUBLIC_IP}:51234", 'HTTP_CLIENT_IP' => OTHER }
