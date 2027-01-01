@@ -144,4 +144,19 @@ class RailtieTest < Minitest::Test
 
     assert_equal stack.index(ActionDispatch::RemoteIp) + 1, stack.index(InternetData::Rails::Middleware)
   end
+
+  # Active Support walks instance variables when it writes a client as JSON.
+  # The key and the Basic login stay out of that output just as in inspect.
+  def test_a_client_written_as_json_keeps_its_credentials_private
+    key = 'key_for_json_test'
+    login = ['reader:pass_for_json_test'].pack('m0')
+    client = InternetData::Client.new(api_key: key, base_url: 'https://reader:pass_for_json_test@example.test')
+    [client, client.database, client.oauth].each do |object|
+      json = JSON.generate(object.as_json)
+      assert_includes json, 'example.test'
+      refute_includes json, key
+      refute_includes json, login
+      refute_includes json, 'pass_for_json_test'
+    end
+  end
 end
