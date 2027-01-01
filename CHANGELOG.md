@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.0.18 - 2027-01-01
+
+### Fixes
+
+- Require internetdata 3.9.3 to ignore empty block alternatives and hide credentials in client JSON ([`959581a`](https://github.com/internetdata/sdk-ruby-rails/commit/959581ac75afd7bc3652baec36e896086417b67e))
+- Look up a Rails visitor when REMOTE_ADDR includes a port ([`d72b334`](https://github.com/internetdata/sdk-ruby-rails/commit/d72b3343731010e76f152e32c46ea058c2e9e01a))
+
 ## 2.0.17 - 2026-12-30
 
 ### Fixes
