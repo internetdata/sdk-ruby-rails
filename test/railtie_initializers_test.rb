@@ -137,7 +137,8 @@ class RailtieInitializersTest < Minitest::Test
     output, status = boot(SETTINGS, "45.83.91.7, #{PUBLIC_IP}", peers: ['', 'unix:'])
 
     assert status.success?, output
-    assert_equal 2, output.scan(/^status (200|403)$/).length, output
+    assert_equal 2, output.scan(/^status 403$/).length, output
+    assert_match(/^sent \["Bearer k_initializer"\]$/, output)
     refute_match(/CDN/, output)
   end
 end

@@ -153,18 +153,20 @@ class AllowBotsTest < Minitest::Test
   end
 
   def test_a_withheld_agent_of_a_verified_address_passes_the_readmes_check
-    origin('verified', bot: { 'verified' => true })
+    sent = origin('verified', bot: { 'verified' => true })
     app = checked_app
 
     assert_equal [200] * 5, (1..5).map { |n| get(app, examplebot(n)).first }
+    assert_equal [examplebot(1), examplebot(2), examplebot(3), examplebot(4), nil], sent
   end
 
   # A plan without `bot` leaves nothing to check the request with, so a real crawler must not be refused.
   def test_the_readmes_check_lets_a_withheld_agent_through_where_the_answer_has_no_bot
-    origin('verified')
+    sent = origin('verified')
     app = checked_app
 
     assert_equal [200] * 5, (1..5).map { |n| get(app, examplebot(n)).first }
+    assert_equal [examplebot(1), examplebot(2), examplebot(3), examplebot(4), nil], sent
   end
 
   # Keyless, or past a free key's full answers for the day, no answer carries a verdict.

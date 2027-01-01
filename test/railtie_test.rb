@@ -159,4 +159,23 @@ class RailtieTest < Minitest::Test
       refute_includes json, 'pass_for_json_test'
     end
   end
+
+  def test_a_warm_client_and_its_middleware_keep_visitors_out_of_json
+    ip = '45.83.91.1'
+    client = InternetData::Client.new(api_key: 'k_readme')
+    stack = InternetData::Rails::Middleware.new(->(_) { [200, {}, []] }, client: client, allow_bots: true)
+    verdict = { 'agent' => 'Googlebot', 'kind' => 'bot', 'verdict' => 'verified' }
+    calls = stub_lookups(ip => { body: answer(ip, 'user_agent' => verdict) })
+
+    2.times do
+      response = Rack::MockRequest.new(stack).get('/', 'REMOTE_ADDR' => ip, 'HTTP_USER_AGENT' => GOOGLEBOT)
+      assert_equal 200, response.status
+    end
+    assert_equal 1, calls.length
+    [client, stack].each do |object|
+      json = JSON.generate(object.as_json)
+      refute_includes json, ip
+      refute_includes json, 'Googlebot'
+    end
+  end
 end
