@@ -337,7 +337,7 @@ class MiddlewareTest < Minitest::Test
                                                                           headers: { 'Forwarded' => forged,
                                                                                      'X-Forwarded-For' => forged })
 
-    assert_equal 2, warnings.count { |m| m.include?('carrying') || m.include?('through') }
+    assert_equal(2, warnings.count { |m| m.include?('carrying') || m.include?('through') })
     warnings.each { |m| refute_match(/forged|[[:cntrl:]]/, m) }
   end
 

@@ -81,7 +81,7 @@ class AllowBotsTest < Minitest::Test
     client = InternetData::Client.new(api_key: 'k_readme', cache: false, retries: 0)
     app = readme_app(allow_bots: true, client: client)
 
-    assert_equal [200, 200, 200, 200, 403], (1..5).map { |n| get(app, examplebot(n)).first }
+    assert_equal([200, 200, 200, 200, 403], (1..5).map { |n| get(app, examplebot(n)).first })
     assert_equal [examplebot(1), examplebot(2), examplebot(3), examplebot(4), nil], sent
 
     assert_equal 200, get(app, examplebot(1)).first, 'a known agent is sent again'
@@ -149,14 +149,14 @@ class AllowBotsTest < Minitest::Test
     origin('verified', bot: {})
     app = checked_app
 
-    assert_equal [200, 200, 200, 200, 403], (1..5).map { |n| get(app, examplebot(n)).first }
+    assert_equal([200, 200, 200, 200, 403], (1..5).map { |n| get(app, examplebot(n)).first })
   end
 
   def test_a_withheld_agent_of_a_verified_address_passes_the_readmes_check
     sent = origin('verified', bot: { 'verified' => true })
     app = checked_app
 
-    assert_equal [200] * 5, (1..5).map { |n| get(app, examplebot(n)).first }
+    assert_equal([200] * 5, (1..5).map { |n| get(app, examplebot(n)).first })
     assert_equal [examplebot(1), examplebot(2), examplebot(3), examplebot(4), nil], sent
   end
 
@@ -165,7 +165,7 @@ class AllowBotsTest < Minitest::Test
     sent = origin('verified')
     app = checked_app
 
-    assert_equal [200] * 5, (1..5).map { |n| get(app, examplebot(n)).first }
+    assert_equal([200] * 5, (1..5).map { |n| get(app, examplebot(n)).first })
     assert_equal [examplebot(1), examplebot(2), examplebot(3), examplebot(4), nil], sent
   end
 
