@@ -135,6 +135,34 @@ class MiddlewareTest < Minitest::Test
     assert_match(/InternetData/, body['error'])
   end
 
+  # A spent quota is a 429 with no answer. Only the failure is attached to
+  # a request the middleware lets through.
+  def test_a_spent_quota_is_logged_once_whether_or_not_the_request_passes
+    c = MIDDLEWARE.fetch('quotaSpent')
+    [false, true].each do |closed|
+      Typhoeus::Expectation.clear
+      client, calls = serving(c['body'], status: c['status'], headers: c['headers'])
+      errors = []
+      stack = InternetData::Rails::Middleware.new(
+        APP, client: client, block_condition: c['condition'], fail_closed: closed,
+             on_error: ->(m) { errors << m }, on_warn: ->(m) { flunk("warned: #{m}") }
+      )
+      expected = c['expect'].fetch(closed ? 'failClosed' : 'failOpen')
+      2.times do
+        response = Rack::MockRequest.new(stack).get('/', 'REMOTE_ADDR' => PUBLIC_IP)
+        assert_equal expected['passes'] ? 200 : 403, response.status
+        next unless expected['passes']
+
+        body = JSON.parse(response.body)
+        assert_equal expected['attached'], body['answered']
+        assert_equal c['expect']['log']['names'], body['error_kind']
+      end
+      assert_equal 2, calls.length
+      assert_equal 1, errors.length
+      assert_includes errors.first, c['expect']['log']['names']
+    end
+  end
+
   # A capped lookup is a failed one, end to end: the visitor is let through with no
   # answer on the request, or refused under fail_closed, and one error naming
   # quota_exceeded is logged however many requests fail open. Without it a key past
@@ -392,7 +420,9 @@ class MiddlewareTest < Minitest::Test
   end
 
   def test_no_warning_behind_a_trusted_proxy_without_the_header_or_with_the_apps_selector
-    client, = serving(answer(PUBLIC_IP))
+    # Rack's own selector sees the public peer, even with a forwarded address.
+    calls = stub_lookups([PUBLIC_IP, '45.83.91.9'].to_h { |ip| [ip, { body: answer(ip) }] })
+    client = InternetData::Client.new(cache: false, retries: 0)
     warnings = []
     on_warn = ->(m) { warnings << m }
     forwarded = { 'X-Forwarded-For' => PUBLIC_IP }
@@ -405,9 +435,11 @@ class MiddlewareTest < Minitest::Test
       [remote_ip_stack(client: client, on_warn: on_warn), PUBLIC_IP, {}],
       [remote_ip_stack(client: client, on_warn: on_warn, ip_selector: lambda(&:ip)), '45.83.91.9', forwarded]
     ].each do |stack, peer, headers|
-      request_through(stack, remote_addr: peer, headers: headers)
+      body = request_through(stack, remote_addr: peer, headers: headers)
+      assert body['answered'], peer
     end
 
+    assert_equal 6, calls.length
     assert_empty warnings
   end
 
@@ -549,10 +581,14 @@ class MiddlewareTest < Minitest::Test
   end
 
   def test_a_condition_that_constrains_nothing_is_refused_at_construction
-    error = assert_raises(ArgumentError) do
-      InternetData::Rails::Middleware.new(APP, block_condition: { 'is_vpn' => false })
+    cases = MIDDLEWARE.fetch('invalidConditions')
+    refute_empty cases
+    cases.each do |c|
+      error = assert_raises(ArgumentError, c['name']) do
+        InternetData::Rails::Middleware.new(APP, block_condition: c['condition'])
+      end
+      assert_match(/constrains nothing/, error.message, c['name'])
     end
-    assert_match(/constrains nothing/, error.message)
   end
 
   def test_an_on_blocked_that_cannot_be_called_is_refused_where_the_middleware_is_built
@@ -601,17 +637,22 @@ class MiddlewareTest < Minitest::Test
   end
 
   def test_no_cdn_is_suspected_of_one_address_a_private_one_an_untrusted_peer_or_a_named_selector
-    client, = serving(answer(PUBLIC_IP))
+    calls = stub_lookups([PUBLIC_IP, '45.83.91.200'].to_h { |ip| [ip, { body: answer(ip) }] })
+    client = InternetData::Client.new(cache: false, retries: 0)
     warnings = []
     warn = ->(m) { warnings << m }
     [PUBLIC_IP, "10.0.0.9, #{PUBLIC_IP}", "#{PUBLIC_IP}, #{PUBLIC_IP}", ''].each do |forwarded|
-      call(client: client, on_warn: warn, remote_addr: '10.0.0.2', headers: { 'X-Forwarded-For' => forwarded })
+      _, body = call(client: client, on_warn: warn, remote_addr: '10.0.0.2', headers: { 'X-Forwarded-For' => forwarded })
+      assert body['answered'], forwarded
     end
-    call(client: client, on_warn: warn, remote_addr: '45.83.91.200',
-         headers: { 'X-Forwarded-For' => "45.83.91.7, #{PUBLIC_IP}" })
-    call(client: client, on_warn: warn, remote_addr: '10.0.0.2', ip_selector: InternetData::Rails.xff_ip_selector(1),
-         headers: { 'X-Forwarded-For' => "45.83.91.7, #{PUBLIC_IP}" })
+    forwarded = { 'X-Forwarded-For' => "45.83.91.7, #{PUBLIC_IP}" }
+    _, body = call(client: client, on_warn: warn, remote_addr: '45.83.91.200', headers: forwarded)
+    assert body['answered']
+    _, body = call(client: client, on_warn: warn, remote_addr: '10.0.0.2',
+                   ip_selector: InternetData::Rails.xff_ip_selector(1), headers: forwarded)
+    assert body['answered']
 
+    assert_equal 5, calls.length, 'only the request from the private peer with an empty header is answered locally'
     assert_empty warnings.grep(/CDN/), warnings.inspect
   end
 
