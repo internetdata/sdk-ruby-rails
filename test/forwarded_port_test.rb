@@ -103,4 +103,30 @@ class ForwardedPortTest < Minitest::Test
     assert_equal [403, PUBLIC_IP], [status, handed]
     assert_equal ["#{BASE_URL}/#{PUBLIC_IP}"], calls
   end
+
+  # RemoteIp drops a peer with a port even on Rails versions that read
+  # a port in X-Forwarded-For.
+  def test_rails_looks_up_a_direct_peer_with_a_port
+    { "#{PUBLIC_IP}:51234" => PUBLIC_IP, "[#{V6}]:443" => V6 }.each do |peer, expected|
+      handed, sent, = through_rails('REMOTE_ADDR' => peer)
+
+      assert_equal [expected, 1], [handed, sent], peer
+    end
+  end
+
+  def test_a_port_on_the_peer_preserves_rails_proxy_warnings
+    _, _, direct = through_rails('REMOTE_ADDR' => "#{PUBLIC_IP}:51234", 'HTTP_X_FORWARDED_FOR' => OTHER)
+    assert_equal 1, direct.grep(/trusted_proxies/).length, direct.inspect
+
+    handed, sent, proxy = through_rails('REMOTE_ADDR' => '10.0.0.2:443',
+                                       'HTTP_X_FORWARDED_FOR' => "#{OTHER}, #{PUBLIC_IP}")
+    assert_equal [PUBLIC_IP, 1], [handed, sent]
+    assert_equal 1, proxy.grep(/left of the one looked up/).length, proxy.inspect
+  end
+
+  def test_a_port_on_the_peer_preserves_the_rails_check_for_conflicting_headers
+    assert_raises(ActionDispatch::RemoteIp::IpSpoofAttackError) do
+      through_rails('REMOTE_ADDR' => '10.0.0.2:443', 'HTTP_CLIENT_IP' => OTHER, 'HTTP_X_FORWARDED_FOR' => PUBLIC_IP)
+    end
+  end
 end

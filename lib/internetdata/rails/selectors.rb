@@ -25,9 +25,10 @@ module InternetData
     # and using Rack's alone would silently ignore the trusted_proxies you
     # configured.
     #
-    # Rails 7.1 to 8.0 drop an `X-Forwarded-For` entry written with a port, as
-    # some load balancers do, so there the answer is asked of RemoteIp again
-    # with the ports taken off. `request.remote_ip` stays as Rails computed it.
+    # Rails drops a `REMOTE_ADDR` with a port. Rails 7.1 to 8.0 also drop
+    # `X-Forwarded-For` entries with ports. In either case the middleware
+    # asks RemoteIp again with the ports taken off. `request.remote_ip`
+    # stays as Rails computed it.
     #
     # **With nothing in front of the app server, Rails' answer can be forged**:
     # `RemoteIp` believes `X-Forwarded-For` from any peer outside
@@ -54,33 +55,46 @@ module InternetData
     end
 
     # @api private
-    # RemoteIp's answer for `X-Forwarded-For` with each entry's port taken off,
-    # by its own code and trusted proxies, or nil to leave the answer it has: no
-    # entry has a port, Rails reads ports itself (from 8.1),
-    # or something other than RemoteIp set it. Without this the proxy that wrote
-    # the port was looked up, or an entry the visitor wrote left of it.
+    # RemoteIp drops a peer with a port and, before Rails 8.1, a forwarded
+    # address with one. Give it the bare addresses in a copy of the request
+    # so Rails still chooses the visitor using the app's trusted proxies.
     def without_ports(request, remote_ip)
-      return nil if remote_ip_reads_forwarded?
       return nil unless defined?(::ActionDispatch::RemoteIp::GetIp) &&
                         remote_ip.instance_of?(::ActionDispatch::RemoteIp::GetIp)
 
-      # Split as RemoteIp splits it.
-      entries = request.get_header('HTTP_X_FORWARDED_FOR').to_s.scrub.strip.split(/[,\s]+/)
-      bare = entries.map { |entry| InternetData::Middleware.without_port(entry) }
-      return nil if bare == entries
+      changes = {}
+      peer = peer_address(request)
+      changes['REMOTE_ADDR'] = peer unless peer == request.get_header('REMOTE_ADDR').to_s
+      unless remote_ip_reads_forwarded?
+        # Split as RemoteIp splits it.
+        entries = request.get_header('HTTP_X_FORWARDED_FOR').to_s.scrub.strip.split(/[,\s]+/)
+        bare = entries.map { |entry| InternetData::Middleware.without_port(entry) }
+        changes['HTTP_X_FORWARDED_FOR'] = bare.join(', ') unless bare == entries
+      end
+      return nil if changes.empty?
 
-      env = request.env.merge('HTTP_X_FORWARDED_FOR' => bare.join(', '))
+      env = request.env.merge(changes)
       ask_again(env, remote_ip, remote_ip.instance_variable_get(:@check_ip))
+    rescue ::ActionDispatch::RemoteIp::IpSpoofAttackError
+      # Older Rails never compared Client-IP to a forwarded entry with a
+      # port. Prefer that entry as before, and keep every other check.
+      raise unless changes.key?('HTTP_X_FORWARDED_FOR')
+
+      ask_again(env, remote_ip, false)
+    end
+
+    # @api private
+    def peer_address(request)
+      peer = request.get_header('REMOTE_ADDR').to_s
+      return peer if request.get_header('action_dispatch.remote_ip').nil? || !peer.valid_encoding?
+
+      InternetData::Middleware.without_port(peer)
     end
 
     # @api private
     def ask_again(env, remote_ip, check_ip)
       proxies = remote_ip.instance_variable_get(:@proxies)
       remote_ip.class.new(::ActionDispatch::Request.new(env), check_ip, proxies).to_s
-    rescue ::ActionDispatch::RemoteIp::IpSpoofAttackError
-      # A Client-IP that disagrees. These Rails never compared it with a ported entry, so their own
-      # answer is the Client-IP a visitor can write. Unchecked, X-Forwarded-For comes first.
-      ask_again(env, remote_ip, false)
     end
 
     # @api private
@@ -92,7 +106,7 @@ module InternetData
       remote_ip = request.get_header('action_dispatch.remote_ip')
       return nil if remote_ip.nil? || forwarding_header(request).nil?
 
-      peer = request.get_header('REMOTE_ADDR').to_s
+      peer = peer_address(request)
       return nil unless public_address?(peer)
 
       # RemoteIp's own list, from the object it leaves in env; Rails has kept
@@ -124,7 +138,7 @@ module InternetData
       return nil if request.get_header('action_dispatch.remote_ip') && !remote_ip_reads_forwarded?
       return nil if %w[HTTP_FORWARDED HTTP_X_FORWARDED_FOR].any? { |name| request.get_header(name).to_s.empty? }
 
-      request.get_header('REMOTE_ADDR').to_s
+      peer_address(request)
     end
 
     # @api private
@@ -153,7 +167,7 @@ module InternetData
     # of that proxy, its ranges not trusted, looks like. Only the last few
     # entries left of it are read, since a visitor can write any number.
     def address_behind?(request, looked_up)
-      return false unless trusted_peer?(request, request.get_header('REMOTE_ADDR').to_s)
+      return false unless trusted_peer?(request, peer_address(request))
 
       header = request.get_header('HTTP_X_FORWARDED_FOR').to_s
       chain = header.split(',').map { |entry| InternetData::Middleware.without_port(entry.strip) }
